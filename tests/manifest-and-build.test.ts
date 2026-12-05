@@ -39,6 +39,7 @@ describe('MV3 build and Chrome Extension rules', () => {
       stdio: 'pipe',
     });
 
+    const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
     const manifestPath = resolve(DIST, 'manifest.json');
     expect(existsSync(manifestPath)).toBe(true);
 
@@ -46,8 +47,17 @@ describe('MV3 build and Chrome Extension rules', () => {
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.name).toBe('Today Jr! - YouTube WPM Speed Control');
     expect(manifest.short_name).toBe('Today Jr!');
+    expect(manifest.version).toBe(pkg.version);
+    expect(manifest.minimum_chrome_version).toBe('111');
+    expect(manifest.homepage_url).toBe('https://trevritchie.github.io/today-jr/');
+    expect(manifest.description.length).toBeLessThanOrEqual(132);
     expect(manifest.permissions).toEqual(['storage']);
     expect(manifest.host_permissions).toEqual(['https://www.youtube.com/*']);
+    expect(Object.keys(manifest.commands)).toEqual([
+      'toggle-enabled',
+      'increase-wpm',
+      'decrease-wpm',
+    ]);
 
     // Verify all icons exist with exact PNG dimensions
     for (const [sizeStr, relPath] of Object.entries<string>(manifest.icons)) {
@@ -60,8 +70,10 @@ describe('MV3 build and Chrome Extension rules', () => {
       });
     }
 
-    // Verify action popup & service worker exist
+    // Verify action popup, welcome page, & service worker exist
     expect(existsSync(resolve(DIST, manifest.action.default_popup))).toBe(true);
+    expect(existsSync(resolve(DIST, 'welcome/welcome.html'))).toBe(true);
+    expect(existsSync(resolve(DIST, 'welcome/welcome.js'))).toBe(true);
     expect(existsSync(resolve(DIST, manifest.background.service_worker))).toBe(true);
 
     // Verify content scripts exist and have no top-level ES import statements
@@ -74,10 +86,12 @@ describe('MV3 build and Chrome Extension rules', () => {
       }
     }
 
-    // Verify popup HTML has no inline <script> blocks or inline event attributes
-    const popupHtml = readFileSync(resolve(DIST, 'popup/popup.html'), 'utf8');
-    expect(/<script(?![^>]*\bsrc=)[^>]*>/i.test(popupHtml)).toBe(false);
-    expect(/\son[a-z]+\s*=/i.test(popupHtml)).toBe(false);
+    // Verify popup and welcome HTML have no inline <script> blocks or inline event attributes
+    for (const htmlRel of ['popup/popup.html', 'welcome/welcome.html']) {
+      const html = readFileSync(resolve(DIST, htmlRel), 'utf8');
+      expect(/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)).toBe(false);
+      expect(/\son[a-z]+\s*=/i.test(html)).toBe(false);
+    }
   });
 
   it('uses async/await cleanly with zero .then() chains on chrome.* calls in src/', () => {

@@ -1,0 +1,8 @@
+dist/
+node_modules/
+*.zip
+package-lock.json
+store-assets/
+docs/
+test-results/
+playwright-report/

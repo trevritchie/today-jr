@@ -19,11 +19,7 @@ import {
   VideoTelemetry,
 } from '../core/types';
 import { debug } from '../shared/log';
-import {
-  createSettingsWriter,
-  loadSettings,
-  onSettingsChanged,
-} from '../shared/settings-store';
+import { createSettingsWriter, loadSettings, onSettingsChanged } from '../shared/settings-store';
 import { buildPillStateFromSettings, PlayerPill } from './player-pill';
 
 const MAIN_SOURCE = 'today-jr-main';
@@ -80,10 +76,7 @@ function getWatchVideoId(): string | null {
 function isAdShowing(): boolean {
   const player = document.getElementById('movie_player');
   if (!player) return false;
-  return (
-    player.classList.contains('ad-showing') ||
-    player.classList.contains('ad-interrupting')
-  );
+  return player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting');
 }
 
 function isSpeedmasterActive(): boolean {
@@ -92,7 +85,11 @@ function isSpeedmasterActive(): boolean {
   const overlay = document.querySelector('#movie_player .ytp-speedmaster-overlay');
   if (overlay instanceof HTMLElement) {
     const style = window.getComputedStyle(overlay);
-    if (style.display !== 'none' && style.visibility !== 'hidden' && overlay.offsetParent !== null) {
+    if (
+      style.display !== 'none' &&
+      style.visibility !== 'hidden' &&
+      overlay.offsetParent !== null
+    ) {
       return true;
     }
   }
@@ -289,7 +286,11 @@ function syncUiAndBadge(): void {
     return;
   }
 
-  if (lastStatus === 'channel_ignored' || lastStatus === 'music_bypass' || lastStatus === 'ad_bypass') {
+  if (
+    lastStatus === 'channel_ignored' ||
+    lastStatus === 'music_bypass' ||
+    lastStatus === 'ad_bypass'
+  ) {
     sendBadgeUpdate('1.0', false);
     return;
   }
@@ -412,7 +413,9 @@ function stopTickLoop(): void {
 }
 
 function bindVideoElement(): HTMLVideoElement | null {
-  const video = document.querySelector('#movie_player video.html5-main-video') as HTMLVideoElement | null;
+  const video = document.querySelector(
+    '#movie_player video.html5-main-video',
+  ) as HTMLVideoElement | null;
   if (!video) return null;
   if (video === boundVideoEl) return video;
 
@@ -458,7 +461,13 @@ function onVideoRateChange(): void {
   const video = boundVideoEl;
   if (!video || !activeVideoId) return;
   if (isInternalRateWrite) return;
-  if (!settings.enabled || isAdShowing() || isSpeedmasterActive() || isChannelIgnored() || isMusicCategoryBypass()) {
+  if (
+    !settings.enabled ||
+    isAdShowing() ||
+    isSpeedmasterActive() ||
+    isChannelIgnored() ||
+    isMusicCategoryBypass()
+  ) {
     return;
   }
 
@@ -502,7 +511,12 @@ function postToMainAndWait<T>(
     function onMsg(event: MessageEvent): void {
       if (event.source !== window || event.origin !== window.location.origin) return;
       const data = event.data as { source?: string; type?: string; requestId?: string } | undefined;
-      if (!data || data.source !== MAIN_SOURCE || data.type !== responseType || data.requestId !== requestId) {
+      if (
+        !data ||
+        data.source !== MAIN_SOURCE ||
+        data.type !== responseType ||
+        data.requestId !== requestId
+      ) {
         return;
       }
       if (settled) return;
@@ -594,7 +608,9 @@ async function loadCaptionsWithFallback(
 
   // Fallback: temporarily warm YouTube's caption module while hiding on-screen caption UI
   if (!json3Payload && chosenTrack) {
-    const captionContainer = document.querySelector('#movie_player .ytp-caption-window-container') as HTMLElement | null;
+    const captionContainer = document.querySelector(
+      '#movie_player .ytp-caption-window-container',
+    ) as HTMLElement | null;
     const prevDisplay = captionContainer?.style.display ?? '';
     if (captionContainer) {
       captionContainer.style.display = 'none';
@@ -806,8 +822,7 @@ function registerRuntimeListeners(): void {
   window.addEventListener('message', (event: MessageEvent) => {
     if (event.source !== window || event.origin !== window.location.origin) return;
     const data = event.data as
-      | { source?: string; type?: string; videoId?: string; payload?: unknown }
-      | undefined;
+      { source?: string; type?: string; videoId?: string; payload?: unknown } | undefined;
     if (!data || data.source !== MAIN_SOURCE || data.type !== 'TIMEDTEXT_CAPTURED') return;
     if (!activeVideoId || data.videoId !== activeVideoId || !data.payload) return;
     if (timeline && timeline.words.length > 0) return;

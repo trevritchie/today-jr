@@ -1,15 +1,15 @@
 # Today Jr! - YouTube WPM Speed Control (Sales Pitch & Store Copy Playbook)
 
 > Living positioning, messaging, and Chrome Web Store copy bank for **Today Jr!**
-> **Product positioning:** *Cruise control for human speech on YouTube - not a blind playback multiplier.*
+> **Product positioning:** _Cruise control for human speech on YouTube - not a blind playback multiplier._
 
 ---
 
 ## 1. The Core Insight: Why Fixed `1.5×` Fails
 
-| Approach | How It Behaves on Real Videos | Result for the Viewer |
-|---|---|---|
-| **The Old Way (`1.5×` Fixed Speed)** | Multiplies *every* second blindly by `1.5×`. A slow `120 WPM` lecturer becomes `180 WPM`, while a brisk `200 WPM` guest becomes an exhausting `300 WPM`. | Constant manual toggling in the gear menu, warped background music, and mental fatigue. |
+| Approach                             | How It Behaves on Real Videos                                                                                                                                                   | Result for the Viewer                                                                                         |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| **The Old Way (`1.5×` Fixed Speed)** | Multiplies _every_ second blindly by `1.5×`. A slow `120 WPM` lecturer becomes `180 WPM`, while a brisk `200 WPM` guest becomes an exhausting `300 WPM`.                        | Constant manual toggling in the gear menu, warped background music, and mental fatigue.                       |
 | **The Today Jr! Way (`Target WPM`)** | Measures how fast each speaker actually talks moment to moment and continuously scales playback so **every speaker lands at your chosen Words Per Minute** (`190 WPM` default). | Slow talkers wake up, fast talkers stay intelligible, music stays normal, and you never touch the speed menu. |
 
 ---
@@ -17,21 +17,22 @@
 ## 2. Elevator Pitch
 
 ### The 5 Elevator-Pitch Principles Used Here
+
 1. **Relatable Hook:** Open on a frustration every YouTube learner or podcast listener already feels immediately.
-2. **Clear Category Reframe:** Replace abstract tech talk with an instant mental model (*"cruise control for Words Per Minute, not a fixed `1.5×` multiplier"*).
+2. **Clear Category Reframe:** Replace abstract tech talk with an instant mental model (_"cruise control for Words Per Minute, not a fixed `1.5×` multiplier"_).
 3. **Credible Differentiator:** Ground the default (`190 WPM`) in real cognitive & learning research, plus smart pause/music awareness so it never clips words or ruins songs.
 4. **Tangible Payoff:** Save hours, stay locked in without mind-wandering, and stop babysitting playback controls.
-5. **Memorable Close:** Tie back cleanly to the *"T-t-t-today, Junior!"* spirit and invite a concrete next step.
+5. **Memorable Close:** Tie back cleanly to the _"T-t-t-today, Junior!"_ spirit and invite a concrete next step.
 
 ---
 
-### A. 10-Second One-Liner *(Bios, Product Hunt tagline, quick intros)*
+### A. 10-Second One-Liner _(Bios, Product Hunt tagline, quick intros)_
 
 > **Today Jr! is cruise control for YouTube playback speed - instead of locking a video at `1.5×`, it speeds up slow talkers, tames rapid ones, and keeps every speaker at your ideal Words Per Minute.**
 
 ---
 
-### B. 30-Second Classic Elevator Pitch *(~75 words · Spoken cadence)*
+### B. 30-Second Classic Elevator Pitch _(~75 words · Spoken cadence)_
 
 > **[Hook]** You know how watching YouTube at `1.5×` fixes a slow lecturer, until a fast guest starts talking and sounds like an auctioneer?
 >
@@ -41,13 +42,13 @@
 
 ---
 
-### C. 60-Second Story / Demo Pitch *(Launch videos, podcast reads, landing page hero)*
+### C. 60-Second Story / Demo Pitch _(Launch videos, podcast reads, landing page hero)_
 
-> Remember that scene where Billy Madison yells *"T-t-t-today, Junior!"* at a kid taking forever to sound out a sentence? That's how half of YouTube feels when someone speaks at 115 words a minute.
+> Remember that scene where Billy Madison yells _"T-t-t-today, Junior!"_ at a kid taking forever to sound out a sentence? That's how half of YouTube feels when someone speaks at 115 words a minute.
 >
 > Existing speed extensions only let you lock a dumb multiplier like `1.5×` or `2×`. That breaks the moment two people talk at different paces, or when a tutorial hits a dense topic, or when background music kicks in.
 >
-> **Today Jr!** flips the whole model: you pick *how fast you want to receive words* - say, `190 WPM`, which cognitive learning research shows is the sweet spot where your mind stops wandering while memory retention stays high. As the speaker speeds up or slows down, Today Jr! glides playback speed smoothly between your chosen limits (`0.50×` to `2.50×` by default, all the way down to `0.10×` if you're dissecting dense code or math).
+> **Today Jr!** flips the whole model: you pick _how fast you want to receive words_ - say, `190 WPM`, which cognitive learning research shows is the sweet spot where your mind stops wandering while memory retention stays high. As the speaker speeds up or slows down, Today Jr! glides playback speed smoothly between your chosen limits (`0.50×` to `2.50×` by default, all the way down to `0.10×` if you're dissecting dense code or math).
 >
 > It looks ahead so it never chops off the first syllable after a pause, plays music videos at `1.0×`, lets you scroll your mouse wheel directly on the YouTube player badge to tune pace on the fly, and runs 100% locally in your browser - even with strict Brave Shields on. Stop fighting the gear menu and just watch at the speed your brain actually thinks.
 
@@ -55,23 +56,23 @@
 
 ## 3. Master Benefits Ledger
 
-*(Every row translates a built product capability into user pain solved and ready-to-use ad copy - zero internal technical jargon.)*
+_(Every row translates a built product capability into user pain solved and ready-to-use ad copy - zero internal technical jargon.)_
 
-| Capability | User Pain Solved | Customer-Facing Benefit & Hook |
-|---|---|---|
-| **Dynamic Speaker-WPM Pacing** | Fixed `1.5×` makes slow speakers tolerable but makes fast speakers unreadable - especially in podcasts, panels, and interviews. | **One comfortable pace for every voice.** Automatically accelerates slow speakers and eases off when a faster guest jumps in. |
-| **`190 WPM` Learning-Research Default + One-Click Reset** | Guessing between `1.25×` and `2.0×` leads either to boredom/daydreaming (`~150 WPM`) or cognitive overload (`275+ WPM`). | **Tuned by science for focus and retention.** Starts at `190 WPM` - the cognitive sweet spot that curbs mind-wandering without sacrificing recall - with a one-click **`Study sweet spot`** reset anytime. |
-| **4 Science-Backed Pace Presets** (`155 Relaxed`, `190 Optimal`, `235 Brisk`, `270 Rapid`) | Raw WPM numbers feel abstract to new users until they know what each speed is *for*. | **Pick your mode, not a math problem.** Switch effortlessly between note-taking narration (`155`), study focus (`190`), adult reading speed (`235`), and the comprehension ceiling (`270`). |
-| **Wide `0.10×–4.00×` Speed Limits** (`0.50×–2.50×` default) | Some speed tools only speed up, leaving ultra-fast talkers or complex math/code walkthroughs overwhelming. | **Speed up drifters, tame rapid-fire talkers.** Scales comfortably from `0.50×` to `2.50×` out of the box, and expands down to `0.10×` or up to `4.00×` whenever you need extreme control. |
-| **Lookahead Silence & `"Skip dead air"` Mode** | Standard silence skippers chop off the start of words or cause jarring tempo wobble during 1-second breaths. | **Zero clipped syllables, zero tempo seasickness.** Ignores natural breaths, holds steady across short transitions, and optionally skips `3s+` dead air while braking *before* the next spoken word arrives. |
-| **Music, Ad & Hold-for-`2×` Respect** | Dumb speeders ruin music videos, desync lyrics, or fight YouTube's built-in press-and-hold `2×` gesture. | **Smart enough to step back.** Automatically plays music videos and musical interludes at `1.0×`, leaves ads alone, and yields whenever you hold Spacebar/click for `2×` or pick a manual speed. |
-| **Split-Zone YouTube Player Bar Pill & Fullscreen Popover** | Opening a browser toolbar popup breaks flow - and isn't even visible in fullscreen mode. | **Full control without leaving fullscreen.** Click `TJ!` to pause/resume, scroll your wheel anywhere on the badge for `±5 WPM`, or open the frosted player menu for presets and silence modes. |
-| **Per-Channel Pause & Time-Saved Counter** | Some favorite creators (comedy, storytelling, music) are meant to be heard at native pacing. | **Keep the timing where timing matters.** Exclude any channel in one click, and watch your real hours/minutes saved add up live. |
-| **100% Local & Brave Shields Safe** | Many audio-processing extensions break under strict Brave privacy shields or phone home with watch history. | **Zero tracking, Brave-ready out of the box.** Works completely inside your browser with strict Brave Shields enabled - never logs or sends your watch history anywhere. |
+| Capability                                                                                 | User Pain Solved                                                                                                                | Customer-Facing Benefit & Hook                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Dynamic Speaker-WPM Pacing**                                                             | Fixed `1.5×` makes slow speakers tolerable but makes fast speakers unreadable - especially in podcasts, panels, and interviews. | **One comfortable pace for every voice.** Automatically accelerates slow speakers and eases off when a faster guest jumps in.                                                                                |
+| **`190 WPM` Learning-Research Default + One-Click Reset**                                  | Guessing between `1.25×` and `2.0×` leads either to boredom/daydreaming (`~150 WPM`) or cognitive overload (`275+ WPM`).        | **Tuned by science for focus and retention.** Starts at `190 WPM` - the cognitive sweet spot that curbs mind-wandering without sacrificing recall - with a one-click **`Study sweet spot`** reset anytime.   |
+| **4 Science-Backed Pace Presets** (`155 Relaxed`, `190 Optimal`, `235 Brisk`, `270 Rapid`) | Raw WPM numbers feel abstract to new users until they know what each speed is _for_.                                            | **Pick your mode, not a math problem.** Switch effortlessly between note-taking narration (`155`), study focus (`190`), adult reading speed (`235`), and the comprehension ceiling (`270`).                  |
+| **Wide `0.10×–4.00×` Speed Limits** (`0.50×–2.50×` default)                                | Some speed tools only speed up, leaving ultra-fast talkers or complex math/code walkthroughs overwhelming.                      | **Speed up drifters, tame rapid-fire talkers.** Scales comfortably from `0.50×` to `2.50×` out of the box, and expands down to `0.10×` or up to `4.00×` whenever you need extreme control.                   |
+| **Lookahead Silence & `"Skip dead air"` Mode**                                             | Standard silence skippers chop off the start of words or cause jarring tempo wobble during 1-second breaths.                    | **Zero clipped syllables, zero tempo seasickness.** Ignores natural breaths, holds steady across short transitions, and optionally skips `3s+` dead air while braking _before_ the next spoken word arrives. |
+| **Music, Ad & Hold-for-`2×` Respect**                                                      | Dumb speeders ruin music videos, desync lyrics, or fight YouTube's built-in press-and-hold `2×` gesture.                        | **Smart enough to step back.** Automatically plays music videos and musical interludes at `1.0×`, leaves ads alone, and yields whenever you hold Spacebar/click for `2×` or pick a manual speed.             |
+| **Split-Zone YouTube Player Bar Pill & Fullscreen Popover**                                | Opening a browser toolbar popup breaks flow - and isn't even visible in fullscreen mode.                                        | **Full control without leaving fullscreen.** Click `TJ!` to pause/resume, scroll your wheel anywhere on the badge for `±5 WPM`, or open the frosted player menu for presets and silence modes.               |
+| **Per-Channel Pause & Time-Saved Counter**                                                 | Some favorite creators (comedy, storytelling, music) are meant to be heard at native pacing.                                    | **Keep the timing where timing matters.** Exclude any channel in one click, and watch your real hours/minutes saved add up live.                                                                             |
+| **100% Local & Brave Shields Safe**                                                        | Many audio-processing extensions break under strict Brave privacy shields or phone home with watch history.                     | **Zero tracking, Brave-ready out of the box.** Works completely inside your browser with strict Brave Shields enabled - never logs or sends your watch history anywhere.                                     |
 
 ---
 
-## 4. The Science Angle *(Credible Proof Points for Landing Pages & Social Posts)*
+## 4. The Science Angle _(Credible Proof Points for Landing Pages & Social Posts)_
 
 Use these plain-English research takeaways whenever positioning Today Jr! as a **learning and attention tool**, not just a speed-watching hack:
 
@@ -84,23 +85,28 @@ Use these plain-English research takeaways whenever positioning Today Jr! as a *
 ## 5. Audience-Specific Messaging Angles
 
 ### 1. Students & Online Course Learners
-- **Headline:** *Watch 2-hour lectures in 80 minutes - and actually remember them.*
+
+- **Headline:** _Watch 2-hour lectures in 80 minutes - and actually remember them._
 - **Angle:** Keeps monotone or slow-speaking professors at the `190 WPM` study sweet spot, slows back down to `155 WPM` when you're taking dense notes, and skips whiteboard pauses with `Skip dead air`.
 
 ### 2. Podcast & Interview Listeners
-- **Headline:** *Stop changing playback speed every time the guest changes.*
+
+- **Headline:** _Stop changing playback speed every time the guest changes._
 - **Angle:** Hosts talk fast, guests talk slow (or vice versa). Set your Words Per Minute once and let Today Jr! balance every voice across a 3-hour episode.
 
 ### 3. Developers & Technical Tutorial Viewers
-- **Headline:** *Blitz through setup fluff; slow down when the syntax gets dense.*
+
+- **Headline:** _Blitz through setup fluff; slow down when the syntax gets dense._
 - **Angle:** Long technical terms naturally carry heavier pacing weight, `Skip dead air` zips past silent typing gaps, and speed limits down to `0.10×` let you dissect rapid walkthroughs without constant pausing.
 
 ### 4. Easily Bored / Focus-Driven Viewers
-- **Headline:** *Your brain thinks faster than most YouTubers talk.*
+
+- **Headline:** _Your brain thinks faster than most YouTubers talk._
 - **Angle:** Eliminates the dead-air drag that triggers tab-switching and daydreaming, keeping spoken content brisk enough to hold effortless focus.
 
 ### 5. Brave Browser & Privacy-First Users
-- **Headline:** *Smart WPM pacing that actually works with strict Brave Shields on.*
+
+- **Headline:** _Smart WPM pacing that actually works with strict Brave Shields on._
 - **Angle:** No broken audio hooks, no external servers, no telemetry, and minimal permissions - built cleanly for Brave and Chrome.
 
 ---
@@ -108,16 +114,17 @@ Use these plain-English research takeaways whenever positioning Today Jr! as a *
 ## 6. Chrome Web Store & Marketing Copy Bank
 
 ### Taglines & Ad Headlines
-- *"T-t-t-today, Junior!" - Cruise control for YouTube speech.*
-- *Watch at the speed of thought, not a fixed `1.5×`.*
-- *Same crisp pace for every speaker on YouTube.*
-- *Stop babysitting the YouTube speed menu.*
-- *190 WPM: Fast enough to stay locked in. Measured enough to remember it.*
-- *Speed up slow talkers. Slow down fast ones. Leave music alone.*
+
+- _"T-t-t-today, Junior!" - Cruise control for YouTube speech._
+- _Watch at the speed of thought, not a fixed `1.5×`._
+- _Same crisp pace for every speaker on YouTube._
+- _Stop babysitting the YouTube speed menu._
+- _190 WPM: Fast enough to stay locked in. Measured enough to remember it._
+- _Speed up slow talkers. Slow down fast ones. Leave music alone._
 
 ---
 
-### Chrome Web Store Short Descriptions *(Verified ≤ 132 chars)*
+### Chrome Web Store Short Descriptions _(Verified ≤ 132 chars)_
 
 1. **`119 / 132 chars` (Action-first & comprehensive):**
    `Set your target Words Per Minute on YouTube. Automatically speeds up slow talkers, slows fast ones, and skips dead air.`
@@ -130,9 +137,9 @@ Use these plain-English research takeaways whenever positioning Today Jr! as a *
 
 ---
 
-### Chrome Web Store Detailed Description *(Plain Text - Ready to Paste)*
+### Chrome Web Store Detailed Description _(Plain Text - Ready to Paste)_
 
-> *(Note: Written strictly in user benefits with zero technical implementation details, ready for the Chrome Developer Dashboard.)*
+> _(Note: Written strictly in user benefits with zero technical implementation details, ready for the Chrome Developer Dashboard.)_
 
 ```text
 Today Jr! acts like cruise control for YouTube playback speed - automatically adjusting video speed so every speaker talks at your chosen Words Per Minute (WPM).
@@ -164,10 +171,10 @@ Today Jr! runs completely inside your browser on YouTube watch pages. It never c
 
 ---
 
-### Chrome Web Store Gallery Screenshot Captions *(1280×800 Slides)*
+### Chrome Web Store Gallery Screenshot Captions _(1280×800 Slides)_
 
-1. **Hero Slide (Player + Popup):** *Cruise control for YouTube speech - Keeps every speaker at your ideal Words Per Minute.*
-2. **Science Slide (Target Pace & Presets):** *Built around learning research - Defaults to 190 WPM to curb mind-wandering without losing retention.*
-3. **Control Slide (Dual Speed Limits & Skip Dead Air):** *Tame fast talkers down to 0.10x, boost slow ones up to 4.00x, and skip dead air cleanly.*
-4. **Fullscreen Slide (Frosted Player Bar Popover):** *Tune presets, scroll ±5 WPM, or pause a channel without ever leaving fullscreen.*
-5. **Privacy Slide (Brave + Chrome):** *100% local in your browser - Works smoothly with Brave Shields on and zero tracking.*
+1. **Hero Slide (Player + Popup):** _Cruise control for YouTube speech - Keeps every speaker at your ideal Words Per Minute._
+2. **Science Slide (Target Pace & Presets):** _Built around learning research - Defaults to 190 WPM to curb mind-wandering without losing retention._
+3. **Control Slide (Dual Speed Limits & Skip Dead Air):** _Tame fast talkers down to 0.10x, boost slow ones up to 4.00x, and skip dead air cleanly._
+4. **Fullscreen Slide (Frosted Player Bar Popover):** _Tune presets, scroll ±5 WPM, or pause a channel without ever leaving fullscreen._
+5. **Privacy Slide (Brave + Chrome):** _100% local in your browser - Works smoothly with Brave Shields on and zero tracking._

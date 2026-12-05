@@ -13,7 +13,7 @@
   - Sustained silences (`≥ 3.0s`) follow your chosen **Silence Mode**:
     - **Natural (`1.0×`)** (default)
     - **Hold Speed**
-    - **Skip Dead Air (`2.2×`)** with **Lookahead Pre-Braking** so playback slows back down *before* the next spoken syllable arrives.
+    - **Skip Dead Air (`2.2×`)** with **Lookahead Pre-Braking** so playback slows back down _before_ the next spoken syllable arrives.
 - **Thoughtful Safeguards:** Automatically bypasses ads, YouTube `"Music"` videos, `[Music]` caption cues, and yields immediately when you use YouTube's native hold-for-`2×` gesture or manual speed menu.
 - **Dual Controls:** Native-feeling `TJ!` control pill inside YouTube's player bar (click to toggle, scroll wheel for `±5 WPM`, right-click for quick menu) plus a clean toolbar popup and keyboard shortcuts (`Alt+J` toggle, `Alt+↑/↓` `±10 WPM`).
 

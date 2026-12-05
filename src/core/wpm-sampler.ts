@@ -140,7 +140,9 @@ export function sampleWpmAt(
 
   if (isInsidePrevWord) {
     timeSincePrevWordSec = 0;
-    timeToNextWordSec = nextWord ? Math.max(0, nextWord.startSec - currentTimeSec) : Number.POSITIVE_INFINITY;
+    timeToNextWordSec = nextWord
+      ? Math.max(0, nextWord.startSec - currentTimeSec)
+      : Number.POSITIVE_INFINITY;
     gapDurationSec = 0;
   } else if (prevWord && nextWord) {
     timeSincePrevWordSec = Math.max(0, currentTimeSec - prevWord.endSec);
@@ -153,7 +155,9 @@ export function sampleWpmAt(
     gapDurationSec = nextWord.startSec;
   } else {
     // Outro after final word
-    timeSincePrevWordSec = prevWord ? Math.max(0, currentTimeSec - prevWord.endSec) : currentTimeSec;
+    timeSincePrevWordSec = prevWord
+      ? Math.max(0, currentTimeSec - prevWord.endSec)
+      : currentTimeSec;
     timeToNextWordSec = Number.POSITIVE_INFINITY;
     gapDurationSec = timeSincePrevWordSec;
   }

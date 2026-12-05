@@ -28,7 +28,12 @@ function quantizeRateWithHysteresis(target: number, currentQuantized: number): n
   return Number(clamp(snapped, 0.1, 4.0).toFixed(2));
 }
 
-function slewLimit(current: number, target: number, maxDeltaPerSec: number, dtWallSec: number): number {
+function slewLimit(
+  current: number,
+  target: number,
+  maxDeltaPerSec: number,
+  dtWallSec: number,
+): number {
   if (dtWallSec <= 0) return current;
   const maxStep = maxDeltaPerSec * dtWallSec;
   const diff = target - current;

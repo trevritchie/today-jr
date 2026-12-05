@@ -23,7 +23,10 @@ function makeSteadyWords(startSec: number, count: number, wpm: number): WordToke
   return result;
 }
 
-function makeTimeline(words: WordToken[], nonSpeechSpans: TranscriptTimeline['nonSpeechSpans'] = []): TranscriptTimeline {
+function makeTimeline(
+  words: WordToken[],
+  nonSpeechSpans: TranscriptTimeline['nonSpeechSpans'] = [],
+): TranscriptTimeline {
   return {
     videoId: 'ctrl-test',
     languageCode: 'en',

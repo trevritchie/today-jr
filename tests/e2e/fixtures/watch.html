@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" dark>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Mock YouTube Watch Page - Today Jr! E2E</title>
+  </head>
+  <body>
+    <div id="movie_player" class="html5-video-player">
+      <video class="html5-main-video" muted playsinline loop></video>
+      <div class="ytp-chrome-bottom">
+        <div class="ytp-progress-bar"></div>
+        <div class="ytp-chrome-controls">
+          <div class="ytp-right-controls">
+            <button type="button" class="ytp-button" title="Subtitles">CC</button>
+            <button type="button" class="ytp-button" title="Settings">Settings</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const playerResponse = {
+          videoDetails: {
+            videoId: 'TEST_VID_001',
+            title: 'E2E Test Lecture on Adaptive Speed',
+            channelId: 'UC_E2E_CHANNEL',
+            author: 'E2E Professor',
+            isLive: false,
+          },
+          microformat: {
+            playerMicroformatRenderer: { category: 'Education' },
+          },
+          captions: {
+            playerCaptionsTracklistRenderer: {
+              captionTracks: [
+                {
+                  baseUrl: 'https://www.youtube.com/api/timedtext?v=TEST_VID_001&lang=en&fmt=json3',
+                  languageCode: 'en',
+                  kind: 'asr',
+                },
+              ],
+            },
+          },
+        };
+
+        window.ytInitialPlayerResponse = playerResponse;
+        const mp = document.getElementById('movie_player');
+        mp.getPlayerResponse = () => playerResponse;
+        mp.getVideoData = () => ({
+          video_id: 'TEST_VID_001',
+          title: 'E2E Test Lecture on Adaptive Speed',
+          author: 'E2E Professor',
+        });
+
+        // Generate a 12-second silent PCM WAV blob so <video> plays with real currentTime progression
+        const sampleRate = 8000;
+        const durationSec = 12;
+        const numSamples = sampleRate * durationSec;
+        const buffer = new ArrayBuffer(44 + numSamples);
+        const view = new DataView(buffer);
+        const writeStr = (offset, s) => {
+          for (let i = 0; i < s.length; i += 1) view.setUint8(offset + i, s.charCodeAt(i));
+        };
+        writeStr(0, 'RIFF');
+        view.setUint32(4, 36 + numSamples, true);
+        writeStr(8, 'WAVEfmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, sampleRate, true);
+        view.setUint16(32, 1, true);
+        view.setUint16(34, 8, true);
+        writeStr(36, 'data');
+        view.setUint32(40, numSamples, true);
+        for (let i = 0; i < numSamples; i += 1) view.setUint8(44 + i, 128);
+
+        const video = document.querySelector('video.html5-main-video');
+        video.src = URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+        void video.play().catch(() => {});
+      })();
+    </script>
+  </body>
+</html>

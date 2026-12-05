@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run quality checks
+        run: npm run check
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run real-extension E2E & accessibility suite
+        run: npm run test:e2e
+
+      - name: Package release ZIP
+        run: npm run package
+
+      - name: Extract changelog section and create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const tag = process.env.TAG_NAME.replace(/^v/, "");
+            const cl = fs.readFileSync("CHANGELOG.md", "utf8");
+            const esc = tag.replace(/\./g, "\\.");
+            const re = new RegExp(`## \\[${esc}\\][^\\n]*\\n([\\s\\S]*?)(?=\\n## \\[|$)`);
+            const match = cl.match(re);
+            fs.writeFileSync("release-notes.md", (match ? match[1].trim() : `Release v${tag}`) + "\n");
+          '
+          gh release create "$TAG_NAME" today-jr-v*.zip --title "Today Jr! $TAG_NAME" --notes-file release-notes.md

@@ -104,11 +104,7 @@ function installNetworkHooks(): void {
       init?: RequestInit,
     ): Promise<Response> {
       const reqUrl =
-        typeof input === 'string'
-          ? input
-          : input instanceof URL
-            ? input.toString()
-            : input.url;
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
 
       const response = await nativeFetch.apply(this, [input, init] as Parameters<typeof fetch>);
 
@@ -148,14 +144,7 @@ function installNetworkHooks(): void {
     if (TIMEDTEXT_PATH_RE.test(urlStr)) {
       xhrUrls.set(this, urlStr);
     }
-    return origOpen.call(
-      this,
-      method,
-      url,
-      asyncFlag ?? true,
-      username ?? null,
-      password ?? null,
-    );
+    return origOpen.call(this, method, url, asyncFlag ?? true, username ?? null, password ?? null);
   };
 
   XMLHttpRequest.prototype.send = function patchedSend(
@@ -166,10 +155,7 @@ function installNetworkHooks(): void {
       this.addEventListener('load', () => {
         try {
           let payload: unknown | null = null;
-          if (
-            typeof this.responseText === 'string' &&
-            this.responseText.trim().startsWith('{')
-          ) {
+          if (typeof this.responseText === 'string' && this.responseText.trim().startsWith('{')) {
             payload = JSON.parse(this.responseText);
           }
           recordTimedText(timedTextUrl, payload);
@@ -186,9 +172,10 @@ function getMoviePlayer(): PlayerElement | null {
   return document.getElementById('movie_player') as PlayerElement | null;
 }
 
-function extractTrackName(
-  nameObj?: { simpleText?: string; runs?: Array<{ text?: string }> },
-): string | undefined {
+function extractTrackName(nameObj?: {
+  simpleText?: string;
+  runs?: Array<{ text?: string }>;
+}): string | undefined {
   if (!nameObj) return undefined;
   if (typeof nameObj.simpleText === 'string') return nameObj.simpleText;
   if (Array.isArray(nameObj.runs)) {
@@ -210,8 +197,7 @@ function readVideoMeta(expectedVideoId?: string | null): {
     (!playerResponse ||
       (expectedVideoId && playerResponse.videoDetails?.videoId !== expectedVideoId)) &&
     window.ytInitialPlayerResponse &&
-    (!expectedVideoId ||
-      window.ytInitialPlayerResponse.videoDetails?.videoId === expectedVideoId)
+    (!expectedVideoId || window.ytInitialPlayerResponse.videoDetails?.videoId === expectedVideoId)
   ) {
     playerResponse = window.ytInitialPlayerResponse;
   }
@@ -227,8 +213,7 @@ function readVideoMeta(expectedVideoId?: string | null): {
     return { meta: null, capturedPayload: null };
   }
 
-  const rawTracks =
-    playerResponse?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
+  const rawTracks = playerResponse?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
   const captionTracks: CaptionTrackInfo[] = rawTracks
     .filter((t) => typeof t.baseUrl === 'string' && typeof t.languageCode === 'string')
     .map((t) => ({
@@ -242,8 +227,7 @@ function readVideoMeta(expectedVideoId?: string | null): {
   let activeCaptionLang: string | null = null;
   try {
     const activeTrack = player?.getOption?.('captions', 'track') as
-      | { languageCode?: string }
-      | undefined;
+      { languageCode?: string } | undefined;
     if (activeTrack && typeof activeTrack.languageCode === 'string') {
       activeCaptionLang = activeTrack.languageCode;
     }
@@ -260,8 +244,7 @@ function readVideoMeta(expectedVideoId?: string | null): {
     channelName: playerResponse?.videoDetails?.author ?? videoData?.author ?? '',
     category: playerResponse?.microformat?.playerMicroformatRenderer?.category ?? '',
     isLive: Boolean(
-      playerResponse?.videoDetails?.isLive ||
-        playerResponse?.playabilityStatus?.liveStreamability,
+      playerResponse?.videoDetails?.isLive || playerResponse?.playabilityStatus?.liveStreamability,
     ),
     captionTracks,
     signedTimedTextUrl: captured?.url ?? null,
@@ -285,7 +268,7 @@ async function warmCaptionsForVideo(
     return { signedTimedTextUrl: existing.url, capturedPayload: existing.payload };
   }
 
-  let prevTrack: unknown = null;
+  let prevTrack: unknown;
   let hadCaptionsTrack = false;
   try {
     prevTrack = player.getOption?.('captions', 'track') ?? null;

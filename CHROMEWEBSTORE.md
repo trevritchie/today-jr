@@ -24,6 +24,7 @@ Quickly toggle or adjust target WPM directly from the YouTube player bar or with
 Exclude specific channels with one click whenever you prefer normal playback
 
 How to use it:
+
 1. Install Today Jr! in Brave or Chrome and open any YouTube watch video.
 2. Click the TJ! badge in the YouTube player bar or the toolbar icon to set your preferred Target WPM.
 3. Sit back as playback smoothly speeds up slow sections and respects natural pauses and music.
@@ -44,21 +45,21 @@ English
 
 ## Graphics & Assets
 
-| Asset | Dimensions | Status | Filename |
-|---|---|---|---|
-| Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | `dist/icons/icon-128.png` |
-| Screenshot 1 [REQUIRED] | 1280×800 or 640×400 | ⬜ Not created | Capture YouTube player bar with `TJ!` badge + open popup |
-| Screenshot 2 [RECOMMENDED] | 1280×800 or 640×400 | ⬜ Not created | Capture Silence Mode / Speed Bounds settings |
-| Small Promo Tile [RECOMMENDED] | 440×280 | ⬜ Not created | Optional promotional graphic |
+| Asset                          | Dimensions          | Status         | Filename                                                 |
+| ------------------------------ | ------------------- | -------------- | -------------------------------------------------------- |
+| Store Icon [REQUIRED]          | 128×128 PNG         | ✅ Ready       | `dist/icons/icon-128.png`                                |
+| Screenshot 1 [REQUIRED]        | 1280×800 or 640×400 | ⬜ Not created | Capture YouTube player bar with `TJ!` badge + open popup |
+| Screenshot 2 [RECOMMENDED]     | 1280×800 or 640×400 | ⬜ Not created | Capture Silence Mode / Speed Bounds settings             |
+| Small Promo Tile [RECOMMENDED] | 440×280             | ⬜ Not created | Optional promotional graphic                             |
 
 ---
 
 ## Permissions Justification
 
-| Permission | Type | Justification |
-|---|---|---|
-| `storage` | permissions | Stores user preferences (target WPM, minimum and maximum speed limits, silence behavior, music bypass option, and user-ignored channel IDs) so settings persist across browser sessions and signed-in browser profiles. |
-| `https://www.youtube.com/*` | host_permissions | Reads YouTube video caption timelines and adjusts the HTML5 video player's playback speed directly on YouTube watch pages, and displays the compact `TJ!` quick-control badge inside the player control bar. |
+| Permission                  | Type             | Justification                                                                                                                                                                                                           |
+| --------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                   | permissions      | Stores user preferences (target WPM, minimum and maximum speed limits, silence behavior, music bypass option, and user-ignored channel IDs) so settings persist across browser sessions and signed-in browser profiles. |
+| `https://www.youtube.com/*` | host_permissions | Reads YouTube video caption timelines and adjusts the HTML5 video player's playback speed directly on YouTube watch pages, and displays the compact `TJ!` quick-control badge inside the player control bar.            |
 
 ---
 
@@ -69,6 +70,7 @@ English
 **Does the extension collect personal user data or browsing history?** No - Today Jr! does not collect, track, sell, or transmit viewing history, video titles, or personal data to any developer or third-party servers. User configuration settings (target WPM, speed bounds, silence mode, and ignored channel list) are persisted solely via the browser's built-in extension settings storage (`chrome.storage.sync`).
 
 ### Data Use Certification
+
 - [x] Data is NOT sold to third parties
 - [x] Data is NOT used for purposes unrelated to the extension's core functionality
 - [x] Data is NOT used for creditworthiness or lending purposes
@@ -96,6 +98,6 @@ English
 
 ## Version History
 
-| Version | Date | Changes | Status |
-|---|---|---|---|
-| 1.0.0 | 2026-11-30 | Initial release: lookahead WPM controller, active-speech windowing, Natural/Hold/Boost silence modes, lookahead pre-braking, Brave Shields compatibility, Shadow-DOM player badge, and toolbar popup. | Draft |
+| Version | Date       | Changes                                                                                                                                                                                               | Status |
+| ------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 1.0.0   | 2026-11-30 | Initial release: lookahead WPM controller, active-speech windowing, Natural/Hold/Boost silence modes, lookahead pre-braking, Brave Shields compatibility, Shadow-DOM player badge, and toolbar popup. | Draft  |

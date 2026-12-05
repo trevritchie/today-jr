@@ -14,7 +14,8 @@ async function loadShortcuts(): Promise<void> {
     const commands = await chrome.commands?.getAll?.();
     if (!Array.isArray(commands)) return;
     const map = new Map(commands.map((c) => [c.name, c.shortcut || 'Not set']));
-    if (map.has('toggle-enabled')) cmdToggleKey.textContent = map.get('toggle-enabled') ?? 'Not set';
+    if (map.has('toggle-enabled'))
+      cmdToggleKey.textContent = map.get('toggle-enabled') ?? 'Not set';
     if (map.has('increase-wpm')) cmdIncKey.textContent = map.get('increase-wpm') ?? 'Not set';
     if (map.has('decrease-wpm')) cmdDecKey.textContent = map.get('decrease-wpm') ?? 'Not set';
   } catch {

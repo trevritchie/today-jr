@@ -16,11 +16,7 @@ import {
   TodayJrSettings,
   VideoTelemetry,
 } from '../core/types';
-import {
-  createSettingsWriter,
-  loadSettings,
-  onSettingsChanged,
-} from '../shared/settings-store';
+import { createSettingsWriter, loadSettings, onSettingsChanged } from '../shared/settings-store';
 import {
   describeSilenceMode,
   isOptimalLearningWpm,
@@ -146,9 +142,7 @@ function syncThumbZIndices(displayed: TodayJrSettings): void {
 }
 
 function renderSettingsUi(): void {
-  const channelMode = activeChannel
-    ? getChannelMode(currentSettings, activeChannel.id)
-    : 'global';
+  const channelMode = activeChannel ? getChannelMode(currentSettings, activeChannel.id) : 'global';
   const displayed =
     activeChannel && channelMode === 'custom'
       ? resolveEffectiveSettings(currentSettings, activeChannel.id)
@@ -212,10 +206,7 @@ function renderSettingsUi(): void {
     activeChannelName.textContent = activeChannel.name;
     channelModeControl.hidden = false;
     for (const btn of channelModeButtons) {
-      btn.setAttribute(
-        'aria-pressed',
-        btn.dataset.channelMode === channelMode ? 'true' : 'false',
-      );
+      btn.setAttribute('aria-pressed', btn.dataset.channelMode === channelMode ? 'true' : 'false');
     }
     channelHintText.textContent = describeChannelMode(channelMode, activeChannel.name);
   } else {
@@ -293,8 +284,7 @@ async function pollActiveTabTelemetry(): Promise<void> {
     activeTabId = tab.id;
     const msg: RuntimeMessage = { type: 'TJ_GET_TELEMETRY' };
     const response = (await chrome.tabs.sendMessage(tab.id, msg)) as
-      | { telemetry?: VideoTelemetry; settings?: TodayJrSettings }
-      | undefined;
+      { telemetry?: VideoTelemetry; settings?: TodayJrSettings } | undefined;
 
     if (response?.telemetry) {
       renderTelemetryUi(response.telemetry);
@@ -424,8 +414,7 @@ function wireEventListeners(): void {
       try {
         const msg: RuntimeMessage = { type: 'TJ_CLEAR_MANUAL_OVERRIDE' };
         const res = (await chrome.tabs.sendMessage(activeTabId as number, msg)) as
-          | { telemetry?: VideoTelemetry }
-          | undefined;
+          { telemetry?: VideoTelemetry } | undefined;
         if (res?.telemetry) renderTelemetryUi(res.telemetry);
       } catch {
         // Ignore if tab closed
@@ -475,8 +464,7 @@ async function syncCommandShortcuts(): Promise<void> {
 
     const incKey = incCmd?.shortcut ?? '';
     const decKey = decCmd?.shortcut ?? '';
-    const combinedWpm =
-      incKey && decKey ? `${incKey} / ${decKey}` : incKey || decKey || '';
+    const combinedWpm = incKey && decKey ? `${incKey} / ${decKey}` : incKey || decKey || '';
     renderShortcutBadge(shortcutWpmWrap, combinedWpm, '±10 wpm');
   } catch {
     // Keep fallback labels if commands API is unavailable

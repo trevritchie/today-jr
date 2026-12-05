@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  computeEffectiveWordWeight,
-  parseJson3Transcript,
-} from '../src/core/transcript-parser';
+import { computeEffectiveWordWeight, parseJson3Transcript } from '../src/core/transcript-parser';
 
 describe('computeEffectiveWordWeight', () => {
   it('returns 1.0 for standard 5-character words and skips pure punctuation', () => {

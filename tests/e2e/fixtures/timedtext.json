@@ -1,0 +1,33 @@
+{
+  "events": [
+    {
+      "tStartMs": 0,
+      "dDurationMs": 12000,
+      "segs": [
+        { "utf8": "Welcome", "tOffsetMs": 0 },
+        { "utf8": " everyone", "tOffsetMs": 500 },
+        { "utf8": " to", "tOffsetMs": 1000 },
+        { "utf8": " this", "tOffsetMs": 1500 },
+        { "utf8": " lecture", "tOffsetMs": 2000 },
+        { "utf8": " where", "tOffsetMs": 2500 },
+        { "utf8": " the", "tOffsetMs": 3000 },
+        { "utf8": " speaker", "tOffsetMs": 3500 },
+        { "utf8": " talks", "tOffsetMs": 4000 },
+        { "utf8": " slowly", "tOffsetMs": 4500 },
+        { "utf8": " at", "tOffsetMs": 5000 },
+        { "utf8": " roughly", "tOffsetMs": 5500 },
+        { "utf8": " one", "tOffsetMs": 6000 },
+        { "utf8": " hundred", "tOffsetMs": 6500 },
+        { "utf8": " twenty", "tOffsetMs": 7000 },
+        { "utf8": " words", "tOffsetMs": 7500 },
+        { "utf8": " per", "tOffsetMs": 8000 },
+        { "utf8": " minute", "tOffsetMs": 8500 },
+        { "utf8": " throughout", "tOffsetMs": 9000 },
+        { "utf8": " the", "tOffsetMs": 9500 },
+        { "utf8": " entire", "tOffsetMs": 10000 },
+        { "utf8": " demonstration", "tOffsetMs": 10500 },
+        { "utf8": " today.", "tOffsetMs": 11000 }
+      ]
+    }
+  ]
+}

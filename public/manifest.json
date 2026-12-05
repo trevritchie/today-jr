@@ -6,12 +6,8 @@
   "minimum_chrome_version": "111",
   "homepage_url": "https://trevritchie.github.io/today-jr/",
   "description": "Auto-adjusts YouTube speed so every speaker plays at your ideal Words Per Minute. Speeds up slow talkers, skips dead air.",
-  "permissions": [
-    "storage"
-  ],
-  "host_permissions": [
-    "https://www.youtube.com/*"
-  ],
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.youtube.com/*"],
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",
@@ -51,22 +47,14 @@
   },
   "content_scripts": [
     {
-      "matches": [
-        "https://www.youtube.com/*"
-      ],
-      "js": [
-        "content/main-world.js"
-      ],
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["content/main-world.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
-      "matches": [
-        "https://www.youtube.com/*"
-      ],
-      "js": [
-        "content/isolated-world.js"
-      ],
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["content/isolated-world.js"],
       "run_at": "document_idle",
       "world": "ISOLATED"
     }
