@@ -64,13 +64,14 @@ export function setChannelControlMode(
   const nextIgnored = settings.ignoredChannels.filter((ch) => ch.id !== id);
   const nextOverrides = settings.channelOverrides.filter((ch) => ch.id !== id);
 
+  const now = Date.now();
   if (mode === 'off') {
-    nextIgnored.push({ id, name });
+    nextIgnored.push({ id, name, updatedAt: now });
   } else if (mode === 'custom') {
     const existing = settings.channelOverrides.find((ch) => ch.id === id);
     const nextOverride: ChannelOverride = existing
-      ? { ...existing, id, name }
-      : { id, name, ...pickPaceSettings(settings) };
+      ? { ...existing, id, name, updatedAt: now }
+      : { id, name, updatedAt: now, ...pickPaceSettings(settings) };
     nextOverrides.push(nextOverride);
   }
 
@@ -91,8 +92,9 @@ export function updateScopedPaceSettings(
 ): TodayJrSettings {
   const id = channelId?.trim();
   if (id && getChannelMode(settings, id) === 'custom') {
+    const now = Date.now();
     const nextOverrides = settings.channelOverrides.map((ch) =>
-      ch.id === id ? { ...ch, ...patch } : ch,
+      ch.id === id ? { ...ch, ...patch, updatedAt: now } : ch,
     );
     return sanitizeSettings({
       ...settings,
@@ -134,7 +136,7 @@ export function describeChannelMode(
     return `Changes above apply only to ${label}.`;
   }
   if (mode === 'off') {
-    return `Today Jr! is turned off for ${label} (1.0×).`;
+    return `Today Jr! is turned off for ${label}.`;
   }
   return `Using global settings on ${label}.`;
 }

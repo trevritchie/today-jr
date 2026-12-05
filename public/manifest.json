@@ -3,7 +3,9 @@
   "name": "Today Jr! - YouTube WPM Speed Control",
   "short_name": "Today Jr!",
   "version": "1.0.0",
-  "description": "Controls YouTube playback speed automatically based on each speaker's Words Per Minute (WPM).",
+  "minimum_chrome_version": "111",
+  "homepage_url": "https://trevritchie.github.io/today-jr/",
+  "description": "Auto-adjusts YouTube speed so every speaker plays at your ideal Words Per Minute. Speeds up slow talkers, skips dead air.",
   "permissions": [
     "storage"
   ],

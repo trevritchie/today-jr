@@ -12,22 +12,29 @@ import {
   DEFAULT_SETTINGS,
   MainWorldVideoMeta,
   RuntimeMessage,
-  sanitizeSettings,
   SilenceMode,
   TodayJrSettings,
   TranscriptTimeline,
   UiTheme,
   VideoTelemetry,
 } from '../core/types';
+import { debug } from '../shared/log';
+import {
+  createSettingsWriter,
+  loadSettings,
+  onSettingsChanged,
+} from '../shared/settings-store';
 import { buildPillStateFromSettings, isEditableEventTarget, PlayerPill } from './player-pill';
 
-const STORAGE_KEY = 'todayJrSettings';
 const MAIN_SOURCE = 'today-jr-main';
 const ISOLATED_SOURCE = 'today-jr-isolated';
 const TICK_INTERVAL_MS = 250;
 
 let settings: TodayJrSettings = { ...DEFAULT_SETTINGS };
+const settingsWriter = createSettingsWriter({ throttleMs: 1000 });
 const controller = new SpeedController(settings);
+let orphaned = false;
+let unsubscribeSettings: (() => void) | null = null;
 
 let activeVideoId: string | null = null;
 let videoMeta: MainWorldVideoMeta | null = null;
@@ -125,13 +132,32 @@ function writePlaybackRate(rate: number): void {
   }
 }
 
-async function persistSettings(next: TodayJrSettings): Promise<void> {
-  settings = sanitizeSettings(next);
-  controller.setSettings(getEffectiveSettings());
+function isContextValid(): boolean {
+  if (orphaned) return false;
   try {
-    await chrome.storage.sync.set({ [STORAGE_KEY]: settings });
+    return Boolean(chrome.runtime?.id);
   } catch {
-    // Ignore storage errors if extension context invalidated during reload
+    return false;
+  }
+}
+
+function teardownOrphanedScript(): void {
+  if (orphaned) return;
+  orphaned = true;
+  stopTickLoop();
+  detachVideoListeners();
+  settingsWriter.dispose();
+  unsubscribeSettings?.();
+  unsubscribeSettings = null;
+  pill.destroy();
+  debug('Extension context invalidated; tore down orphaned content script');
+}
+
+function persistSettings(next: TodayJrSettings, immediate = true): void {
+  settings = settingsWriter.save(next);
+  controller.setSettings(getEffectiveSettings());
+  if (immediate) {
+    void settingsWriter.flush();
   }
 }
 
@@ -144,7 +170,7 @@ async function toggleEnabledOrResume(): Promise<void> {
   }
   const nextEnabled = !settings.enabled;
   manualOverride = false;
-  await persistSettings({ ...settings, enabled: nextEnabled });
+  persistSettings({ ...settings, enabled: nextEnabled }, true);
   pill.showToast(
     nextEnabled ? `Today Jr! On (${getEffectiveSettings().targetWpm} WPM)` : 'Today Jr! Off',
   );
@@ -161,8 +187,9 @@ async function toggleEnabledOrResume(): Promise<void> {
 async function adjustTargetWpm(deltaWpm: number): Promise<void> {
   const effective = getEffectiveSettings();
   const nextWpm = Math.max(80, Math.min(450, effective.targetWpm + deltaWpm));
-  await persistSettings(
+  persistSettings(
     updateScopedPaceSettings(settings, videoMeta?.channelId, { targetWpm: nextWpm }),
+    false,
   );
   const sign = deltaWpm > 0 ? '+' : '−';
   pill.showToast(`${sign}${Math.abs(deltaWpm)} wpm`);
@@ -172,16 +199,18 @@ async function adjustTargetWpm(deltaWpm: number): Promise<void> {
 
 async function setTargetWpmDirect(targetWpm: number): Promise<void> {
   const nextWpm = Math.max(80, Math.min(450, Math.round(targetWpm)));
-  await persistSettings(
+  persistSettings(
     updateScopedPaceSettings(settings, videoMeta?.channelId, { targetWpm: nextWpm }),
+    false,
   );
   runSingleTick(true);
   syncUiAndBadge();
 }
 
 async function setSilenceMode(mode: SilenceMode): Promise<void> {
-  await persistSettings(
+  persistSettings(
     updateScopedPaceSettings(settings, videoMeta?.channelId, { silenceMode: mode }),
+    true,
   );
   const effective = getEffectiveSettings();
   const label =
@@ -198,13 +227,14 @@ async function setSilenceMode(mode: SilenceMode): Promise<void> {
 async function toggleIgnoreCurrentChannel(): Promise<void> {
   if (!videoMeta?.channelId) return;
   const isOff = getChannelMode(settings, videoMeta.channelId) === 'off';
-  await persistSettings(
+  persistSettings(
     setChannelControlMode(
       settings,
       videoMeta.channelId,
       videoMeta.channelName || videoMeta.channelId,
       isOff ? 'global' : 'off',
     ),
+    true,
   );
   pill.showToast(isOff ? 'Channel resumed' : `Off for ${videoMeta.channelName || 'channel'}`);
   runSingleTick(true);
@@ -212,6 +242,10 @@ async function toggleIgnoreCurrentChannel(): Promise<void> {
 }
 
 function sendBadgeUpdate(text: string, active: boolean): void {
+  if (!isContextValid()) {
+    teardownOrphanedScript();
+    return;
+  }
   const key = `${active ? '1' : '0'}:${text}`;
   if (key === lastBadgeKey) return;
   lastBadgeKey = key;
@@ -219,8 +253,10 @@ function sendBadgeUpdate(text: string, active: boolean): void {
     try {
       const msg: RuntimeMessage = { type: 'TJ_UPDATE_BADGE', text, active };
       await chrome.runtime.sendMessage(msg);
-    } catch {
-      // Service worker asleep or context invalidated
+    } catch (err) {
+      if (!isContextValid() || String(err).includes('context invalidated')) {
+        teardownOrphanedScript();
+      }
     }
   })();
 }
@@ -269,80 +305,89 @@ function syncUiAndBadge(): void {
 }
 
 function runSingleTick(snapOnSeek = false): void {
-  const video = boundVideoEl;
-  if (!activeVideoId || !video) {
-    lastStatus = 'idle';
-    syncUiAndBadge();
+  if (!isContextValid()) {
+    teardownOrphanedScript();
     return;
   }
 
-  const nowMs = performance.now();
-  const dtWallSec =
-    lastTickWallMs > 0 ? Math.min(1.0, Math.max(0.01, (nowMs - lastTickWallMs) / 1000)) : 0.25;
-  lastTickWallMs = nowMs;
+  try {
+    const video = boundVideoEl;
+    if (!activeVideoId || !video) {
+      lastStatus = 'idle';
+      syncUiAndBadge();
+      return;
+    }
 
-  if (!settings.enabled) {
-    lastStatus = 'disabled';
-    lastSpeakerWpm = null;
-    lastAppliedRate = video.playbackRate;
+    const nowMs = performance.now();
+    const dtWallSec =
+      lastTickWallMs > 0 ? Math.min(1.0, Math.max(0.01, (nowMs - lastTickWallMs) / 1000)) : 0.25;
+    lastTickWallMs = nowMs;
+
+    if (!settings.enabled) {
+      lastStatus = 'disabled';
+      lastSpeakerWpm = null;
+      lastAppliedRate = video.playbackRate;
+      syncUiAndBadge();
+      return;
+    }
+
+    if (isAdShowing()) {
+      lastStatus = 'ad_bypass';
+      lastSpeakerWpm = null;
+      lastAppliedRate = video.playbackRate;
+      syncUiAndBadge();
+      return;
+    }
+
+    if (isSpeedmasterActive()) {
+      // Let YouTube's hold-for-2x gesture operate untouched
+      syncUiAndBadge();
+      return;
+    }
+
+    if (isChannelIgnored()) {
+      lastStatus = 'channel_ignored';
+      lastSpeakerWpm = null;
+      lastAppliedRate = 1.0;
+      writePlaybackRate(1.0);
+      syncUiAndBadge();
+      return;
+    }
+
+    if (isMusicCategoryBypass()) {
+      lastStatus = 'music_bypass';
+      lastSpeakerWpm = null;
+      lastAppliedRate = 1.0;
+      writePlaybackRate(1.0);
+      syncUiAndBadge();
+      return;
+    }
+
+    if (manualOverride) {
+      lastStatus = 'manual_override';
+      lastAppliedRate = video.playbackRate;
+      syncUiAndBadge();
+      return;
+    }
+
+    const result = snapOnSeek
+      ? controller.onSeek(video.currentTime)
+      : controller.tick(video.currentTime, dtWallSec);
+
+    lastStatus = result.status;
+    lastSpeakerWpm = result.speakerWpm;
+    lastAppliedRate = result.appliedRate;
+
+    writePlaybackRate(result.appliedRate);
+
+    if (!video.paused && !video.ended && result.status !== 'no_captions') {
+      timeSavedSec += dtWallSec * (result.appliedRate - 1.0);
+    }
+
     syncUiAndBadge();
-    return;
+  } catch (err) {
+    debug('Tick failed cleanly:', err);
   }
-
-  if (isAdShowing()) {
-    lastStatus = 'ad_bypass';
-    lastSpeakerWpm = null;
-    lastAppliedRate = video.playbackRate;
-    syncUiAndBadge();
-    return;
-  }
-
-  if (isSpeedmasterActive()) {
-    // Let YouTube's hold-for-2x gesture operate untouched
-    syncUiAndBadge();
-    return;
-  }
-
-  if (isChannelIgnored()) {
-    lastStatus = 'channel_ignored';
-    lastSpeakerWpm = null;
-    lastAppliedRate = 1.0;
-    writePlaybackRate(1.0);
-    syncUiAndBadge();
-    return;
-  }
-
-  if (isMusicCategoryBypass()) {
-    lastStatus = 'music_bypass';
-    lastSpeakerWpm = null;
-    lastAppliedRate = 1.0;
-    writePlaybackRate(1.0);
-    syncUiAndBadge();
-    return;
-  }
-
-  if (manualOverride) {
-    lastStatus = 'manual_override';
-    lastAppliedRate = video.playbackRate;
-    syncUiAndBadge();
-    return;
-  }
-
-  const result = snapOnSeek
-    ? controller.onSeek(video.currentTime)
-    : controller.tick(video.currentTime, dtWallSec);
-
-  lastStatus = result.status;
-  lastSpeakerWpm = result.speakerWpm;
-  lastAppliedRate = result.appliedRate;
-
-  writePlaybackRate(result.appliedRate);
-
-  if (!video.paused && !video.ended && result.status !== 'no_captions') {
-    timeSavedSec += dtWallSec * (result.appliedRate - 1.0);
-  }
-
-  syncUiAndBadge();
 }
 
 function startTickLoop(): void {
@@ -725,9 +770,12 @@ function registerRuntimeListeners(): void {
     return false;
   });
 
-  chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== 'sync' || !changes[STORAGE_KEY]) return;
-    settings = sanitizeSettings(changes[STORAGE_KEY].newValue as Partial<TodayJrSettings>);
+  unsubscribeSettings = onSettingsChanged((merged) => {
+    if (!isContextValid()) {
+      teardownOrphanedScript();
+      return;
+    }
+    settings = merged;
     controller.setSettings(getEffectiveSettings());
     if (!settings.enabled && boundVideoEl && !isAdShowing() && !manualOverride) {
       writePlaybackRate(1.0);
@@ -737,6 +785,10 @@ function registerRuntimeListeners(): void {
       runSingleTick(true);
     }
     syncUiAndBadge();
+  });
+
+  window.addEventListener('pagehide', () => {
+    void settingsWriter.flush();
   });
 
   window.addEventListener('message', (event: MessageEvent) => {
@@ -792,10 +844,10 @@ function registerRuntimeListeners(): void {
 }
 
 async function bootstrap(): Promise<void> {
+  if (!isContextValid()) return;
   try {
-    const stored = await chrome.storage.sync.get(STORAGE_KEY);
-    settings = sanitizeSettings(stored[STORAGE_KEY] as Partial<TodayJrSettings> | undefined);
-    controller.setSettings(settings);
+    settings = await loadSettings();
+    controller.setSettings(getEffectiveSettings());
   } catch {
     settings = { ...DEFAULT_SETTINGS };
   }

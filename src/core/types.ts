@@ -1,6 +1,9 @@
 export type SilenceMode = 'natural' | 'hold' | 'boost';
 export type UiTheme = 'dark' | 'light';
 export type ChannelControlMode = 'global' | 'custom' | 'off';
+export type TodayJrCommand = 'toggle-enabled' | 'increase-wpm' | 'decrease-wpm';
+
+export const SETTINGS_SCHEMA_VERSION = 2;
 
 export interface ChannelPaceSettings {
   targetWpm: number;
@@ -14,6 +17,7 @@ export interface ChannelPaceSettings {
 export interface ChannelOverride extends ChannelPaceSettings {
   id: string;
   name: string;
+  updatedAt?: number;
 }
 
 export type ControllerStatus =
@@ -34,9 +38,11 @@ export type ControllerStatus =
 export interface IgnoredChannel {
   id: string;
   name: string;
+  updatedAt?: number;
 }
 
 export interface TodayJrSettings {
+  schemaVersion: number;
   enabled: boolean;
   targetWpm: number;
   minSpeed: number;
@@ -58,6 +64,7 @@ export interface TodayJrSettings {
 export const OPTIMAL_LEARNING_WPM = 190;
 
 export const DEFAULT_SETTINGS: TodayJrSettings = {
+  schemaVersion: SETTINGS_SCHEMA_VERSION,
   enabled: true,
   targetWpm: OPTIMAL_LEARNING_WPM,
   minSpeed: 0.5,
@@ -151,7 +158,8 @@ export type RuntimeMessage =
   | { type: 'TJ_UPDATE_BADGE'; text: string; active: boolean }
   | { type: 'TJ_GET_TELEMETRY' }
   | { type: 'TJ_CLEAR_MANUAL_OVERRIDE' }
-  | { type: 'TJ_TOGGLE_CHANNEL_IGNORE' };
+  | { type: 'TJ_TOGGLE_CHANNEL_IGNORE' }
+  | { type: 'TJ_COMMAND'; command: TodayJrCommand };
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -231,7 +239,11 @@ export function sanitizeSettings(partial?: Partial<TodayJrSettings> | null): Tod
       if (!ch || typeof ch.id !== 'string' || !ch.id.trim()) continue;
       const id = ch.id.trim();
       const name = typeof ch.name === 'string' && ch.name.trim() ? ch.name.trim() : id;
-      ignoredMap.set(id, { id, name });
+      const updatedAt =
+        typeof ch.updatedAt === 'number' && Number.isFinite(ch.updatedAt)
+          ? ch.updatedAt
+          : undefined;
+      ignoredMap.set(id, updatedAt !== undefined ? { id, name, updatedAt } : { id, name });
     }
   }
   const ignoredChannels = Array.from(ignoredMap.values());
@@ -243,15 +255,24 @@ export function sanitizeSettings(partial?: Partial<TodayJrSettings> | null): Tod
       const id = ch.id.trim();
       if (ignoredMap.has(id)) continue;
       const name = typeof ch.name === 'string' && ch.name.trim() ? ch.name.trim() : id;
+      const updatedAt =
+        typeof ch.updatedAt === 'number' && Number.isFinite(ch.updatedAt)
+          ? ch.updatedAt
+          : undefined;
       overrideMap.set(id, {
         id,
         name,
+        ...(updatedAt !== undefined ? { updatedAt } : {}),
         ...sanitizePaceSettings(ch, globalPace),
       });
     }
   }
 
   return {
+    schemaVersion:
+      typeof input.schemaVersion === 'number' && Number.isFinite(input.schemaVersion)
+        ? Math.max(1, Math.round(input.schemaVersion))
+        : SETTINGS_SCHEMA_VERSION,
     enabled: typeof input.enabled === 'boolean' ? input.enabled : DEFAULT_SETTINGS.enabled,
     ...globalPace,
     showToolbarBadge:

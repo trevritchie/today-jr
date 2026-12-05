@@ -21,7 +21,8 @@ describe('channel-settings', () => {
     const off = setChannelControlMode(custom, 'UC_mkbhd', 'Marques Brownlee', 'off');
     expect(getChannelMode(off, 'UC_mkbhd')).toBe('off');
     expect(off.channelOverrides).toHaveLength(0);
-    expect(off.ignoredChannels).toEqual([{ id: 'UC_mkbhd', name: 'Marques Brownlee' }]);
+    expect(off.ignoredChannels).toMatchObject([{ id: 'UC_mkbhd', name: 'Marques Brownlee' }]);
+    expect(typeof off.ignoredChannels[0]?.updatedAt).toBe('number');
   });
 
   it('snapshots global pace when switching to custom and scopes edits without mutating global', () => {

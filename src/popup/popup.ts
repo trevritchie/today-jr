@@ -12,11 +12,15 @@ import {
   DEFAULT_SETTINGS,
   OPTIMAL_LEARNING_WPM,
   RuntimeMessage,
-  sanitizeSettings,
   SilenceMode,
   TodayJrSettings,
   VideoTelemetry,
 } from '../core/types';
+import {
+  createSettingsWriter,
+  loadSettings,
+  onSettingsChanged,
+} from '../shared/settings-store';
 import {
   describeSilenceMode,
   isOptimalLearningWpm,
@@ -26,11 +30,10 @@ import {
   SPEED_AXIS_MIN,
 } from '../core/ui-helpers';
 
-const STORAGE_KEY = 'todayJrSettings';
-
 let currentSettings: TodayJrSettings = { ...DEFAULT_SETTINGS };
 let activeTabId: number | null = null;
 let activeChannel: { id: string; name: string } | null = null;
+const settingsWriter = createSettingsWriter({ throttleMs: 1000 });
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -267,16 +270,18 @@ function renderTelemetryUi(telemetry: VideoTelemetry | null): void {
   }
 }
 
-async function saveSettings(next: TodayJrSettings): Promise<void> {
-  currentSettings = sanitizeSettings(next);
+function saveSettings(next: TodayJrSettings, immediate = true): void {
+  currentSettings = settingsWriter.save(next);
   renderSettingsUi();
-  await chrome.storage.sync.set({ [STORAGE_KEY]: currentSettings });
+  if (immediate) {
+    void settingsWriter.flush();
+  }
 }
 
 async function pollActiveTabTelemetry(): Promise<void> {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab || typeof tab.id !== 'number') {
+    if (!tab || typeof tab.id !== 'number' || !tab.url?.startsWith('https://www.youtube.com/')) {
       activeTabId = null;
       renderTelemetryUi(null);
       return;
@@ -298,18 +303,18 @@ async function pollActiveTabTelemetry(): Promise<void> {
   }
 }
 
-function savePacePatch(patch: Partial<ChannelPaceSettings>): void {
-  void saveSettings(updateScopedPaceSettings(currentSettings, activeChannel?.id, patch));
+function savePacePatch(patch: Partial<ChannelPaceSettings>, immediate = true): void {
+  saveSettings(updateScopedPaceSettings(currentSettings, activeChannel?.id, patch), immediate);
 }
 
 function wireEventListeners(): void {
   enabledToggle.addEventListener('change', () => {
-    void saveSettings({ ...currentSettings, enabled: enabledToggle.checked });
+    saveSettings({ ...currentSettings, enabled: enabledToggle.checked });
   });
 
   scopeUseGlobalBtn.addEventListener('click', () => {
     if (!activeChannel) return;
-    void saveSettings(
+    saveSettings(
       setChannelControlMode(currentSettings, activeChannel.id, activeChannel.name, 'global'),
     );
   });
@@ -323,7 +328,10 @@ function wireEventListeners(): void {
   });
 
   targetWpmRange.addEventListener('input', () => {
-    savePacePatch({ targetWpm: Number(targetWpmRange.value) });
+    savePacePatch({ targetWpm: Number(targetWpmRange.value) }, false);
+  });
+  targetWpmRange.addEventListener('change', () => {
+    void settingsWriter.flush();
   });
 
   resetOptimalWpmBtn.addEventListener('click', () => {
@@ -341,14 +349,20 @@ function wireEventListeners(): void {
     const displayed = getDisplayedSettings();
     const bounds = resolveDualSpeedBounds('min', Number(minSpeedRange.value), displayed.maxSpeed);
     minSpeedRange.value = String(bounds.minSpeed);
-    savePacePatch({ minSpeed: bounds.minSpeed, maxSpeed: bounds.maxSpeed });
+    savePacePatch({ minSpeed: bounds.minSpeed, maxSpeed: bounds.maxSpeed }, false);
+  });
+  minSpeedRange.addEventListener('change', () => {
+    void settingsWriter.flush();
   });
 
   maxSpeedRange.addEventListener('input', () => {
     const displayed = getDisplayedSettings();
     const bounds = resolveDualSpeedBounds('max', displayed.minSpeed, Number(maxSpeedRange.value));
     maxSpeedRange.value = String(bounds.maxSpeed);
-    savePacePatch({ minSpeed: bounds.minSpeed, maxSpeed: bounds.maxSpeed });
+    savePacePatch({ minSpeed: bounds.minSpeed, maxSpeed: bounds.maxSpeed }, false);
+  });
+  maxSpeedRange.addEventListener('change', () => {
+    void settingsWriter.flush();
   });
 
   dualRangeTrack.addEventListener('click', (event: MouseEvent) => {
@@ -377,7 +391,10 @@ function wireEventListeners(): void {
   }
 
   silenceBoostRange.addEventListener('input', () => {
-    savePacePatch({ silenceBoostSpeed: Number(silenceBoostRange.value) });
+    savePacePatch({ silenceBoostSpeed: Number(silenceBoostRange.value) }, false);
+  });
+  silenceBoostRange.addEventListener('change', () => {
+    void settingsWriter.flush();
   });
 
   autoSkipMusicCheck.addEventListener('change', () => {
@@ -385,14 +402,14 @@ function wireEventListeners(): void {
   });
 
   showToolbarBadgeCheck.addEventListener('change', () => {
-    void saveSettings({ ...currentSettings, showToolbarBadge: showToolbarBadgeCheck.checked });
+    saveSettings({ ...currentSettings, showToolbarBadge: showToolbarBadgeCheck.checked });
   });
 
   for (const btn of channelModeButtons) {
     btn.addEventListener('click', () => {
       if (!activeChannel) return;
       const mode = btn.dataset.channelMode as ChannelControlMode;
-      void saveSettings(
+      saveSettings(
         setChannelControlMode(currentSettings, activeChannel.id, activeChannel.name, mode),
       );
     });
@@ -413,17 +430,19 @@ function wireEventListeners(): void {
     })();
   });
 
-  chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== 'sync' || !changes[STORAGE_KEY]) return;
-    currentSettings = sanitizeSettings(changes[STORAGE_KEY].newValue as Partial<TodayJrSettings>);
+  onSettingsChanged((merged) => {
+    currentSettings = merged;
     renderSettingsUi();
+  });
+
+  window.addEventListener('pagehide', () => {
+    void settingsWriter.flush();
   });
 }
 
 async function initPopup(): Promise<void> {
   try {
-    const stored = await chrome.storage.sync.get(STORAGE_KEY);
-    currentSettings = sanitizeSettings(stored[STORAGE_KEY] as Partial<TodayJrSettings> | undefined);
+    currentSettings = await loadSettings();
   } catch {
     currentSettings = { ...DEFAULT_SETTINGS };
   }
