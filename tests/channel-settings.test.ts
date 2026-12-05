@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import {
+  describeChannelMode,
+  getChannelMode,
+  removeChannelRule,
+  resolveEffectiveSettings,
+  setChannelControlMode,
+  updateScopedPaceSettings,
+} from '../src/core/channel-settings';
+import { DEFAULT_SETTINGS, sanitizeSettings } from '../src/core/types';
+
+describe('channel-settings', () => {
+  it('detects global, custom, and off modes accurately', () => {
+    const base = { ...DEFAULT_SETTINGS };
+    expect(getChannelMode(base, 'UC_mkbhd')).toBe('global');
+
+    const custom = setChannelControlMode(base, 'UC_mkbhd', 'Marques Brownlee', 'custom');
+    expect(getChannelMode(custom, 'UC_mkbhd')).toBe('custom');
+    expect(getChannelMode(custom, 'UC_other')).toBe('global');
+
+    const off = setChannelControlMode(custom, 'UC_mkbhd', 'Marques Brownlee', 'off');
+    expect(getChannelMode(off, 'UC_mkbhd')).toBe('off');
+    expect(off.channelOverrides).toHaveLength(0);
+    expect(off.ignoredChannels).toEqual([{ id: 'UC_mkbhd', name: 'Marques Brownlee' }]);
+  });
+
+  it('snapshots global pace when switching to custom and scopes edits without mutating global', () => {
+    const base = {
+      ...DEFAULT_SETTINGS,
+      targetWpm: 190,
+      silenceMode: 'natural' as const,
+    };
+
+    const withCustom = setChannelControlMode(base, 'UC_veritasium', 'Veritasium', 'custom');
+    expect(withCustom.channelOverrides[0]).toMatchObject({
+      id: 'UC_veritasium',
+      name: 'Veritasium',
+      targetWpm: 190,
+      silenceMode: 'natural',
+    });
+
+    const editedCustom = updateScopedPaceSettings(withCustom, 'UC_veritasium', {
+      targetWpm: 235,
+      silenceMode: 'boost',
+      silenceBoostSpeed: 2.6,
+    });
+
+    // Global settings remain untouched
+    expect(editedCustom.targetWpm).toBe(190);
+    expect(editedCustom.silenceMode).toBe('natural');
+
+    // Custom channel resolves overridden settings; other channels resolve global settings
+    const veritasiumEffective = resolveEffectiveSettings(editedCustom, 'UC_veritasium');
+    expect(veritasiumEffective.targetWpm).toBe(235);
+    expect(veritasiumEffective.silenceMode).toBe('boost');
+    expect(veritasiumEffective.silenceBoostSpeed).toBe(2.6);
+
+    const otherEffective = resolveEffectiveSettings(editedCustom, 'UC_other');
+    expect(otherEffective.targetWpm).toBe(190);
+    expect(otherEffective.silenceMode).toBe('natural');
+
+    // Editing while in global mode updates global settings
+    const editedGlobal = updateScopedPaceSettings(editedCustom, 'UC_other', { targetWpm: 205 });
+    expect(editedGlobal.targetWpm).toBe(205);
+    expect(resolveEffectiveSettings(editedGlobal, 'UC_veritasium').targetWpm).toBe(235);
+  });
+
+  it('clears rules cleanly and enforces mutual exclusivity in sanitizeSettings', () => {
+    const dirty = sanitizeSettings({
+      ignoredChannels: [
+        { id: 'UC_dup', name: 'Dup Channel' },
+        { id: 'UC_dup', name: 'Dup Channel Updated' },
+      ],
+      channelOverrides: [
+        {
+          id: 'UC_dup',
+          name: 'Should Be Dropped',
+          targetWpm: 240,
+          minSpeed: 0.5,
+          maxSpeed: 2.5,
+          silenceMode: 'hold',
+          silenceBoostSpeed: 2.2,
+          autoSkipMusic: true,
+        },
+        {
+          id: 'UC_custom',
+          name: 'Custom Channel',
+          targetWpm: 999,
+          minSpeed: 0.01,
+          maxSpeed: 0.5,
+          silenceMode: 'boost',
+          silenceBoostSpeed: 5.0,
+          autoSkipMusic: false,
+        },
+      ],
+    });
+
+    expect(dirty.ignoredChannels).toEqual([{ id: 'UC_dup', name: 'Dup Channel Updated' }]);
+    expect(dirty.channelOverrides).toHaveLength(1);
+    expect(dirty.channelOverrides[0]).toMatchObject({
+      id: 'UC_custom',
+      targetWpm: 450,
+      minSpeed: 0.1,
+      maxSpeed: 1.0,
+      silenceBoostSpeed: 4.0,
+      autoSkipMusic: false,
+    });
+
+    const cleared = removeChannelRule(dirty, 'UC_custom');
+    expect(cleared.channelOverrides).toHaveLength(0);
+    expect(getChannelMode(cleared, 'UC_custom')).toBe('global');
+
+    expect(describeChannelMode('global', 'MKBHD')).toContain('global settings');
+    expect(describeChannelMode('custom', 'MKBHD')).toContain('apply only to MKBHD');
+    expect(describeChannelMode('off', 'MKBHD')).toContain('turned off for MKBHD');
+  });
+});

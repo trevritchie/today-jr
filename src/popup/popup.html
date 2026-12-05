@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Today Jr! - YouTube WPM Speed Control</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="app" id="appRoot" data-enabled="true">
+      <header class="header">
+        <div class="brand-wrap">
+          <img
+            src="../icons/icon-48.png"
+            alt=""
+            class="brand-icon"
+            width="24"
+            height="24"
+          />
+          <h1 class="brand-title">Today Jr!</h1>
+        </div>
+        <div class="master-control">
+          <span class="master-state" id="masterStateLabel">On</span>
+          <label class="switch" title="Enable or disable Today Jr!">
+            <input type="checkbox" id="enabledToggle" aria-label="Enable Today Jr!" />
+            <span class="switch-track"></span>
+          </label>
+        </div>
+      </header>
+
+      <div id="channelScopeBanner" class="scope-banner" hidden>
+        <span class="scope-banner-text">
+          <span class="scope-dot" aria-hidden="true"></span>
+          <span id="channelScopeLabel">Editing channel</span>
+        </span>
+        <button type="button" class="scope-reset-btn" id="scopeUseGlobalBtn">
+          Use Global
+        </button>
+      </div>
+
+      <section class="hero-console" aria-label="Target pace and live playback">
+        <div class="hero-pace">
+          <div class="pace-header">
+            <div class="pace-title-group">
+              <label for="targetWpmRange" class="section-label">Target Pace</label>
+              <div class="pace-research-slot">
+                <span
+                  id="optimalBadgeNote"
+                  class="optimal-note"
+                  title="Cognitive &amp; instructional studies (Rodero 2016; Pastore 2012; UCLA 2023) find ~190 WPM keeps focus locked without overloading memory retention."
+                >
+                  Research Sweet Spot
+                </span>
+                <button
+                  type="button"
+                  id="resetOptimalWpmBtn"
+                  class="reset-optimal-btn"
+                  title="Reset to 190 WPM - backed by learning research for comprehension and focus"
+                  hidden
+                >
+                  ↺ 190 · Study Sweet Spot
+                </button>
+              </div>
+            </div>
+            <div class="stepper-cluster">
+              <button
+                type="button"
+                class="step-btn"
+                id="wpmStepDown"
+                aria-label="Decrease target pace by 5 WPM"
+              >
+                −
+              </button>
+              <div class="hero-readout">
+                <span id="targetWpmNumber">190</span>
+                <span class="hero-unit">wpm</span>
+              </div>
+              <button
+                type="button"
+                class="step-btn"
+                id="wpmStepUp"
+                aria-label="Increase target pace by 5 WPM"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          <div class="pace-slider-wrap">
+            <span
+              class="optimal-tick"
+              aria-hidden="true"
+              title="190 WPM optimal learning pace"
+            ></span>
+            <input
+              type="range"
+              class="range-slider"
+              id="targetWpmRange"
+              min="100"
+              max="360"
+              step="5"
+              value="190"
+              aria-label="Target pace in words per minute"
+            />
+          </div>
+
+          <div class="preset-row" role="group" aria-label="Target pace presets">
+            <button
+              type="button"
+              class="preset-btn"
+              data-wpm="155"
+              aria-pressed="false"
+              title="155 WPM - Audiobook &amp; note-taking cadence for dense or unfamiliar material"
+            >
+              <span class="preset-num">155</span>
+              <span class="preset-tag">Relaxed</span>
+            </button>
+            <button
+              type="button"
+              class="preset-btn"
+              data-wpm="190"
+              aria-pressed="true"
+              title="190 WPM - Learning &amp; retention sweet spot: curbs mind-wandering without cognitive overload"
+            >
+              <span class="preset-num">190</span>
+              <span class="preset-tag">Optimal</span>
+            </button>
+            <button
+              type="button"
+              class="preset-btn"
+              data-wpm="235"
+              aria-pressed="false"
+              title="235 WPM - Matches average adult silent non-fiction reading speed (~238 WPM)"
+            >
+              <span class="preset-num">235</span>
+              <span class="preset-tag">Brisk</span>
+            </button>
+            <button
+              type="button"
+              class="preset-btn"
+              data-wpm="270"
+              aria-pressed="false"
+              title="270 WPM - Maximum empirically unimpaired listening rate before comprehension drops"
+            >
+              <span class="preset-num">270</span>
+              <span class="preset-tag">Rapid</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="tempo-bridge" id="telemetryBridge">
+          <div id="noVideoView" class="bridge-empty">
+            <span class="live-dot" data-tone="idle" aria-hidden="true"></span>
+            <span class="bridge-empty-text">Waiting for a YouTube video · Settings synced</span>
+          </div>
+
+          <div id="liveVideoView" class="bridge-live" hidden>
+            <div class="live-meta-row">
+              <span class="live-source" id="videoMetaLine">YouTube</span>
+              <span class="status-pill" id="statusBadge" data-tone="idle">Idle</span>
+            </div>
+
+            <div class="bridge-metrics">
+              <div class="bridge-stat">
+                <span class="bridge-val" id="speakerWpmVal">-</span>
+                <span class="bridge-lbl">speaker wpm</span>
+              </div>
+              <span class="bridge-arrow" aria-hidden="true">→</span>
+              <div class="bridge-stat">
+                <span class="bridge-val highlight" id="appliedRateVal">1.00×</span>
+                <span class="bridge-lbl">playback</span>
+              </div>
+              <div class="bridge-stat align-end">
+                <span class="bridge-val" id="timeSavedVal">0s</span>
+                <span class="bridge-lbl">saved</span>
+              </div>
+            </div>
+
+            <div id="manualOverrideBar" class="override-bar" hidden>
+              <span>Manual playback speed active</span>
+              <button type="button" class="inline-cta" id="resumeAutoBtn">
+                Resume Auto Pace
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="settings-sheet">
+        <section class="sheet-section" data-scope="pace">
+          <div class="row-header">
+            <span class="section-label">Speed Limits</span>
+            <span class="value-summary" id="speedBoundsReadout">0.50× to 2.50×</span>
+          </div>
+
+          <div class="dual-range" id="dualRangeWrap">
+            <div class="dual-range-track" id="dualRangeTrack">
+              <div class="dual-range-fill" id="dualRangeFill"></div>
+            </div>
+            <input
+              type="range"
+              class="dual-input"
+              id="minSpeedRange"
+              min="0.1"
+              max="4.0"
+              step="0.05"
+              value="0.5"
+              aria-label="Minimum playback speed"
+            />
+            <input
+              type="range"
+              class="dual-input"
+              id="maxSpeedRange"
+              min="0.1"
+              max="4.0"
+              step="0.05"
+              value="2.5"
+              aria-label="Maximum playback speed"
+            />
+          </div>
+
+          <div class="scale-marks" aria-hidden="true">
+            <span class="mark-left">0.1×</span>
+            <span class="mark-05x">0.5×</span>
+            <span class="mark-1x">1.0×</span>
+            <span class="mark-25x">2.5×</span>
+            <span class="mark-right">4.0×</span>
+          </div>
+        </section>
+
+        <section class="sheet-section" data-scope="pace">
+          <div class="row-header">
+            <span class="section-label">Long Pauses</span>
+          </div>
+
+          <div class="segmented" role="group" aria-label="Long Pauses behavior">
+            <button type="button" class="seg-btn" data-silence="natural" aria-pressed="true">
+              Natural 1×
+            </button>
+            <button type="button" class="seg-btn" data-silence="boost" aria-pressed="false">
+              Skip Dead Air
+            </button>
+            <button type="button" class="seg-btn" data-silence="hold" aria-pressed="false">
+              Hold Speed
+            </button>
+          </div>
+
+          <p class="helper-caption" id="silenceHintText">
+            Smoothly settles to 1.0× during pauses over 3 seconds.
+          </p>
+
+          <div id="boostSpeedRow" class="boost-drawer" hidden>
+            <div class="row-header">
+              <label for="silenceBoostRange" class="sub-label">Skip Speed</label>
+              <span class="value-summary" id="silenceBoostReadout">2.20×</span>
+            </div>
+            <input
+              type="range"
+              class="range-slider"
+              id="silenceBoostRange"
+              min="1.25"
+              max="4.0"
+              step="0.05"
+              value="2.2"
+              aria-label="Silence boost speed"
+            />
+          </div>
+        </section>
+
+        <section class="sheet-section">
+          <div class="switch-row" data-scope="pace">
+            <label for="autoSkipMusicCheck" class="switch-copy">
+              <span class="section-label">Play Music at 1.0×</span>
+              <span class="sub-caption">Skips speed changes on music videos and interludes</span>
+            </label>
+            <label class="switch switch-sm">
+              <input
+                type="checkbox"
+                id="autoSkipMusicCheck"
+                aria-label="Play music at 1.0x"
+              />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="switch-row">
+            <label for="showToolbarBadgeCheck" class="switch-copy">
+              <span class="section-label">Show Speed on Toolbar Icon</span>
+              <span class="sub-caption">Displays live playback speed on the extension icon</span>
+            </label>
+            <label class="switch switch-sm">
+              <input
+                type="checkbox"
+                id="showToolbarBadgeCheck"
+                aria-label="Show speed on toolbar icon"
+              />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+        </section>
+
+        <section class="sheet-section" data-scope="channel">
+          <div class="row-header">
+            <span class="section-label">Channel Controls</span>
+            <span class="channel-name-tag" id="activeChannelName" hidden></span>
+          </div>
+
+          <div
+            id="channelModeControl"
+            class="segmented"
+            role="group"
+            aria-label="Channel mode"
+            hidden
+          >
+            <button
+              type="button"
+              class="seg-btn channel-mode-btn"
+              data-channel-mode="global"
+              aria-pressed="true"
+            >
+              Global
+            </button>
+            <button
+              type="button"
+              class="seg-btn channel-mode-btn"
+              data-channel-mode="custom"
+              aria-pressed="false"
+            >
+              This Channel
+            </button>
+            <button
+              type="button"
+              class="seg-btn channel-mode-btn"
+              data-channel-mode="off"
+              aria-pressed="false"
+            >
+              Off
+            </button>
+          </div>
+
+          <p class="helper-caption" id="channelHintText">
+            Open a YouTube video to customize settings for a channel.
+          </p>
+        </section>
+      </div>
+
+      <footer class="footer">
+        <span class="shortcut"><kbd>Alt</kbd><kbd>J</kbd> Toggle</span>
+        <span class="shortcut-sep" aria-hidden="true">·</span>
+        <span class="shortcut"><kbd>Alt</kbd><kbd>↑</kbd><kbd>↓</kbd> ±10 wpm</span>
+        <span class="shortcut-sep" aria-hidden="true">·</span>
+        <span class="shortcut">Scroll badge</span>
+      </footer>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>
