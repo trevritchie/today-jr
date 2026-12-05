@@ -91,7 +91,7 @@ const PILL_STYLES = `
   }
 
   .tj-sep {
-    color: #717171;
+    color: #909090;
   }
 
   .tj-wpm {
@@ -264,7 +264,7 @@ const PILL_STYLES = `
   }
 
   .tj-seg-btn[aria-pressed="true"] {
-    background: #ff0033;
+    background: #cc0029;
     color: #ffffff;
   }
 
@@ -310,7 +310,7 @@ const PILL_STYLES = `
   .tj-preset-tag {
     font-size: 9.5px;
     font-weight: 500;
-    color: #717171;
+    color: #909090;
   }
 
   .tj-preset-btn[aria-pressed="true"] .tj-preset-tag {
@@ -629,6 +629,8 @@ export class PlayerPill {
 
     const toastEl = document.createElement('div');
     toastEl.className = 'tj-toast';
+    toastEl.setAttribute('role', 'status');
+    toastEl.setAttribute('aria-live', 'polite');
 
     const popoverEl = this.buildFrostedPopover();
 
@@ -917,6 +919,9 @@ export class PlayerPill {
     }
     if (this.pillBtn) {
       this.pillBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    if (open) {
+      this.powerBarBtn?.focus();
     }
   }
 

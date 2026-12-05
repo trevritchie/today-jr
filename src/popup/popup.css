@@ -10,10 +10,12 @@
   --border-strong: rgba(255, 255, 255, 0.2);
   --text-primary: #f1f1f1;
   --text-secondary: #aaaaaa;
-  --text-muted: #717171;
+  --text-muted: #8c8c8c;
   --accent: #ff0033;
   --accent-end: #ff1a5e;
   --accent-hover: #e6002e;
+  --accent-fill: #cc0029;
+  --accent-fill-hover: #a80022;
   --accent-soft: rgba(255, 0, 51, 0.16);
   --accent-soft-hover: rgba(255, 0, 51, 0.26);
   --accent-border: rgba(255, 0, 51, 0.38);
@@ -42,10 +44,12 @@
     --border-strong: rgba(0, 0, 0, 0.2);
     --text-primary: #0f0f0f;
     --text-secondary: #606060;
-    --text-muted: #717171;
+    --text-muted: #5c5c5c;
     --accent: #ff0033;
     --accent-end: #ff1a5e;
     --accent-hover: #d9002b;
+    --accent-fill: #cc0029;
+    --accent-fill-hover: #a80022;
     --accent-soft: rgba(255, 0, 51, 0.09);
     --accent-soft-hover: rgba(255, 0, 51, 0.16);
     --accent-border: rgba(255, 0, 51, 0.32);
@@ -74,10 +78,12 @@
   --border-strong: rgba(0, 0, 0, 0.2);
   --text-primary: #0f0f0f;
   --text-secondary: #606060;
-  --text-muted: #717171;
+  --text-muted: #5c5c5c;
   --accent: #ff0033;
   --accent-end: #ff1a5e;
   --accent-hover: #d9002b;
+  --accent-fill: #cc0029;
+  --accent-fill-hover: #a80022;
   --accent-soft: rgba(255, 0, 51, 0.09);
   --accent-soft-hover: rgba(255, 0, 51, 0.16);
   --accent-border: rgba(255, 0, 51, 0.32);
@@ -478,7 +484,7 @@ body {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 20px;
+  height: 24px;
   background: transparent;
   cursor: pointer;
   display: block;
@@ -703,8 +709,8 @@ body {
 .inline-cta {
   padding: 4px 9px;
   border-radius: 6px;
-  border: 1px solid var(--accent);
-  background: var(--accent);
+  border: 1px solid var(--accent-fill);
+  background: var(--accent-fill);
   color: #ffffff;
   font-size: 11px;
   font-weight: 600;
@@ -712,7 +718,7 @@ body {
 }
 
 .inline-cta:hover {
-  background: var(--accent-hover);
+  background: var(--accent-fill-hover);
 }
 
 /* Zone 2: Flat Hairline-Divided Settings Sheet */
@@ -752,7 +758,7 @@ body {
 /* Unified Dual-Thumb Speed Range Slider */
 .dual-range {
   position: relative;
-  height: 22px;
+  height: 24px;
   display: flex;
   align-items: center;
 }
@@ -783,7 +789,7 @@ body {
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 22px;
+  height: 24px;
   margin: 0;
   background: transparent;
   pointer-events: none;
@@ -890,7 +896,7 @@ body {
 }
 
 .seg-btn[aria-pressed='true'] {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #ffffff;
 }
 
