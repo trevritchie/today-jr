@@ -1,0 +1,30 @@
+name: Bug Report
+description: Report a bug or unexpected playback behavior in Today Jr!
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: input
+    id: browser
+    attributes:
+      label: Browser & Version
+      placeholder: e.g. Chrome 131, Brave 1.73, Edge 131
+    validations:
+      required: true
+  - type: input
+    id: extension_version
+    attributes:
+      label: Today Jr! Version
+      placeholder: e.g. 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: video_url
+    attributes:
+      label: YouTube Video URL (optional)
+      placeholder: https://www.youtube.com/watch?v=...
+  - type: textarea
+    id: expected
+    attributes:
+      label: What happened vs. what you expected
+    validations:
+      required: true

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Privacy Policy - Today Jr! - YouTube WPM Speed Control</title>
+    <link rel="icon" href="assets/icon-128.png" type="image/png" />
+    <style>
+      :root {
+        color-scheme: dark light;
+        --bg: #0f0f0f;
+        --bg-card: #181818;
+        --border: rgba(255, 255, 255, 0.12);
+        --text: #f1f1f1;
+        --text-sec: #aaaaaa;
+        --accent-text: #ff708a;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #ffffff;
+          --bg-card: #f8f8f8;
+          --border: rgba(0, 0, 0, 0.1);
+          --text: #0f0f0f;
+          --text-sec: #606060;
+          --accent-text: #cc0029;
+        }
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+        line-height: 1.65;
+      }
+      main { max-width: 760px; margin: 0 auto; padding: 40px 24px 64px; display: flex; flex-direction: column; gap: 22px; }
+      h1 { font-size: 28px; font-weight: 700; }
+      h2 { font-size: 18px; font-weight: 700; margin-top: 8px; }
+      p, li { color: var(--text-sec); font-size: 15px; }
+      ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+      .meta { font-size: 13px; color: var(--accent-text); font-weight: 600; }
+      a { color: var(--accent-text); }
+      .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div>
+        <p><a href="./">← Back to Today Jr!</a></p>
+        <h1>Privacy Policy</h1>
+        <p class="meta">Effective Date: December 5, 2026</p>
+      </div>
+
+      <div class="card">
+        <p>
+          <strong>Summary:</strong> Today Jr! - YouTube WPM Speed Control runs <strong>100% locally in your browser</strong>.
+          It collects no personal data, sends no telemetry, and operates zero external servers.
+        </p>
+      </div>
+
+      <h2>1. Data We Do Not Collect</h2>
+      <p>Today Jr! does not collect, log, store remotely, sell, or share:</p>
+      <ul>
+        <li>Personal or account information (name, email, Google/YouTube account ID)</li>
+        <li>Browsing history or YouTube watch history</li>
+        <li>Search queries, comments, analytics, or crash telemetry</li>
+      </ul>
+
+      <h2>2. Data Stored Locally in Your Browser</h2>
+      <ul>
+        <li>
+          <strong>Global settings</strong> (enabled state, target WPM, speed limits, Long Pauses mode,
+          Skip Speed, music bypass, and toolbar icon readout) are stored via <code>chrome.storage.sync</code>.
+        </li>
+        <li>
+          <strong>Per-channel rules</strong> (<code>This Channel</code> overrides and <code>Off</code> channels)
+          are stored locally on your device via <code>chrome.storage.local</code>.
+        </li>
+      </ul>
+
+      <h2>3. Website Content Access (YouTube Only)</h2>
+      <p>
+        On <code>https://www.youtube.com/*</code>, Today Jr! reads the active video's caption timing
+        (<code>json3</code> timedtext) and basic player metadata (title, channel ID/name, category) solely inside
+        your browser to compute Words Per Minute and adjust playback speed. Caption requests go directly from your
+        browser to YouTube - never through any third-party server.
+      </p>
+
+      <h2>4. Chrome Web Store Limited Use Compliance</h2>
+      <p>
+        All handling of data inside the browser complies with the Chrome Web Store User Data Policy, including the
+        Limited Use requirements. Today Jr! never transfers data to third parties and runs zero remotely hosted code.
+      </p>
+
+      <h2>5. Contact</h2>
+      <p>
+        Questions or privacy concerns? Open an issue at
+        <a href="https://github.com/trevritchie/today-jr/issues" target="_blank" rel="noopener noreferrer">
+          github.com/trevritchie/today-jr/issues
+        </a>.
+      </p>
+    </main>
+  </body>
+</html>

@@ -1,103 +1,104 @@
-# Chrome Web Store Listing - Today Jr! - YouTube WPM Speed Control
+# Chrome Web Store & Microsoft Edge Add-ons Submission Guide
 
-> Last Updated: 2026-12-04
+> Last Updated: 2026-12-05
 
-## Store Listing
+## 1. Store Listing Fields
 
 **Extension Name**
 Today Jr! - YouTube WPM Speed Control
 
-**Short Description**
-Automatically adjusts YouTube playback speed so every speaker plays at your preferred Words Per Minute (WPM).
+**Short Description (Summary - 122 / 132 chars)**
+Auto-adjusts YouTube speed so every speaker plays at your ideal Words Per Minute. Speeds up slow talkers, skips dead air.
 
 **Detailed Description**
-Today Jr! dynamically adjusts YouTube video playback speed to match your preferred Words Per Minute (WPM) listening pace.
+Today Jr! acts like cruise control for YouTube playback speed - automatically adjusting video speed so every speaker talks at your chosen Words Per Minute (WPM).
 
-Whether a lecturer speaks slowly or a podcast switches between fast and slow guests, Today Jr! keeps speech flowing at a comfortable, consistent tempo without constant manual speed changes.
+Whether a lecturer speaks slowly or a podcast switches between slow and rapid guests, Today Jr! keeps speech flowing at a comfortable, consistent tempo without constant trips to the gear menu.
 
 Key features:
-Set your target Words Per Minute (defaults to 190 WPM, the cognitive sweet spot for focus and learning retention) with quick presets, one-click reset, or a fine-grained slider
-Configure minimum and maximum playback speed bounds (default 0.50x to 2.50x, adjustable down to 0.10x or up to 4.00x)
-Choose how silent pauses longer than 3 seconds behave: return smoothly to 1.0x, hold speech speed, or skip dead air while slowing back down before the next spoken word
-Automatically bypass music videos, musical interludes, and ads
-Quickly toggle or adjust target WPM directly from the YouTube player bar or with keyboard shortcuts (Alt+J, Alt+Up, Alt+Down)
-Exclude specific channels with one click whenever you prefer normal playback
+
+- Adaptive Words-Per-Minute pacing: speeds up slow talkers and gently slows rapid speakers so every voice lands at your target pace
+- Research-backed 190 WPM default: keeps focus locked without cognitive overload, with a one-click reset pill whenever you experiment
+- 4 science-backed presets: 155 (Relaxed), 190 (Optimal), 235 (Brisk), and 270 (Rapid), plus fine +/-5 and +/-10 WPM controls
+- Unified Speed Limits slider: defaults to 0.50x to 2.50x and adjusts anywhere from 0.10x to 4.00x
+- Long Pauses handling: leave silences over 3 seconds at Natural 1x, Skip Dead Air with Lookahead Pre-Braking (configurable Skip Speed), or Hold Speed
+- Per-channel Channel Controls: set Global pace, customize This Channel, or turn Today Jr! Off for specific creators
+- Compact YouTube player-bar pill: click for quick controls, scroll wheel for +/-5 wpm, or middle-click to toggle On/Off (even in fullscreen)
+- Respects Music & Ads: plays music videos and musical interludes at 1.0x, ignores ads, and yields to YouTube's hold-for-2x gesture and manual speed overrides
+- Matches YouTube Dark & Light mode automatically and supports customizable browser keyboard shortcuts (Alt+J, Alt+Up, Alt+Down)
 
 How to use it:
 
-1. Install Today Jr! in Brave or Chrome and open any YouTube watch video.
-2. Click the TJ! badge in the YouTube player bar or the toolbar icon to set your preferred Target WPM.
-3. Sit back as playback smoothly speeds up slow sections and respects natural pauses and music.
+1. Install Today Jr! in Chrome, Brave, or Edge and open any spoken YouTube video.
+2. Look for the compact speed & WPM badge in the bottom-right YouTube player bar (or click the Today Jr! toolbar icon).
+3. Pick your preferred Target Pace and Long Pauses mode - Today Jr! handles the rest automatically.
 
 Privacy note:
-Today Jr! works completely inside your browser on YouTube watch pages. It never tracks your browsing history or sends viewing activity to any external server.
+Today Jr! works 100% locally inside your browser. It collects no personal data, tracks no watch history, and sends zero data to external servers.
 
 **Category**
 Productivity
 
-**Single Purpose**
-Adjusts YouTube video playback speed automatically to maintain a user-selected speaker Words Per Minute (WPM) pace.
-
-**Primary Language**
+**Language**
 English
 
----
+**Official URLs**
 
-## Graphics & Assets
-
-| Asset                          | Dimensions          | Status         | Filename                                                 |
-| ------------------------------ | ------------------- | -------------- | -------------------------------------------------------- |
-| Store Icon [REQUIRED]          | 128×128 PNG         | ✅ Ready       | `dist/icons/icon-128.png`                                |
-| Screenshot 1 [REQUIRED]        | 1280×800 or 640×400 | ⬜ Not created | Capture YouTube player bar with `TJ!` badge + open popup |
-| Screenshot 2 [RECOMMENDED]     | 1280×800 or 640×400 | ⬜ Not created | Capture Silence Mode / Speed Bounds settings             |
-| Small Promo Tile [RECOMMENDED] | 440×280             | ⬜ Not created | Optional promotional graphic                             |
+- Homepage URL: `https://trevritchie.github.io/today-jr/`
+- Privacy Policy URL: `https://trevritchie.github.io/today-jr/privacy.html`
+- Support URL: `https://github.com/trevritchie/today-jr/issues`
 
 ---
 
-## Permissions Justification
+## 2. Graphical Assets Checklist (`store-assets/`)
 
-| Permission                  | Type             | Justification                                                                                                                                                                                                           |
-| --------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `storage`                   | permissions      | Stores user preferences (target WPM, minimum and maximum speed limits, silence behavior, music bypass option, and user-ignored channel IDs) so settings persist across browser sessions and signed-in browser profiles. |
-| `https://www.youtube.com/*` | host_permissions | Reads YouTube video caption timelines and adjusts the HTML5 video player's playback speed directly on YouTube watch pages, and displays the compact `TJ!` quick-control badge inside the player control bar.            |
+Run `npm run store-assets` to regenerate all PNGs from the live build and verify exact pixel dimensions:
 
----
-
-## Privacy & Data Use
-
-### Data Collection
-
-**Does the extension collect personal user data or browsing history?** No - Today Jr! does not collect, track, sell, or transmit viewing history, video titles, or personal data to any developer or third-party servers. User configuration settings (target WPM, speed bounds, silence mode, and ignored channel list) are persisted solely via the browser's built-in extension settings storage (`chrome.storage.sync`).
-
-### Data Use Certification
-
-- [x] Data is NOT sold to third parties
-- [x] Data is NOT used for purposes unrelated to the extension's core functionality
-- [x] Data is NOT used for creditworthiness or lending purposes
+| Asset                    | Dimensions | File                                             |
+| ------------------------ | ---------- | ------------------------------------------------ |
+| Store Icon               | 128x128    | `public/icons/icon-128.png`                      |
+| Screenshot 1 [REQUIRED]  | 1280x800   | `store-assets/screenshot-1-player.png`           |
+| Screenshot 2             | 1280x800   | `store-assets/screenshot-2-popup-dark.png`       |
+| Screenshot 3             | 1280x800   | `store-assets/screenshot-3-popup-light.png`      |
+| Screenshot 4             | 1280x800   | `store-assets/screenshot-4-channel-controls.png` |
+| Screenshot 5             | 1280x800   | `store-assets/screenshot-5-long-pauses.png`      |
+| Small Promotional Tile   | 440x280    | `store-assets/promo-small-440x280.png`           |
+| Marquee Promotional Tile | 1400x560   | `store-assets/promo-marquee-1400x560.png`        |
 
 ---
 
-## Privacy Policy
+## 3. Chrome Web Store Privacy Tab Copy-Paste
 
-**Privacy Policy Summary (to host at a public URL before CWS submission)**
+**Single Purpose Description**
+Automatically adjusts YouTube playback speed to keep speech at the user's chosen words-per-minute pace.
 
-> **Privacy Policy for Today Jr!**
->
-> Today Jr! does not collect, store on external servers, or transmit your browsing history, YouTube watch history, or personal information.
->
-> All speech-rate calculations happen locally in your browser tab using the video's YouTube caption timeline. Your extension preferences (such as target Words Per Minute, speed bounds, silence mode, and excluded channels) are saved locally and synced only through your browser's built-in extension sync storage if enabled in your browser profile.
->
-> Today Jr! uses no third-party analytics, advertising SDKs, or tracking cookies.
+**Permission Justifications**
+
+| Permission / Field          | Type            | Justification                                                                                                                                                                                                                 |
+| --------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                   | Permission      | Saves the user's global pace preferences in `chrome.storage.sync` and per-channel rules in `chrome.storage.local` so settings persist across browser restarts.                                                                |
+| `https://www.youtube.com/*` | Host permission | Reads YouTube video caption timelines and player metadata inside the browser on YouTube watch pages to calculate Words Per Minute, adjusts `<video>.playbackRate`, and renders the compact speed/WPM badge in the player bar. |
+
+**Remote Code**
+
+- Does your extension use remote code? **No, I am not using remote code.** (All TypeScript bundles are compiled locally into `dist/` via esbuild.)
+
+**Data Usage Disclosures**
+
+- Check **Website content** _(Reason: Today Jr! reads YouTube caption text/timing and channel metadata locally in the browser to compute WPM and display active channel state; it is never transmitted to any developer or third-party server)._
+- Leave all other categories unchecked (no PII, health, financial, authentication, communications, location, web history, or user activity collection).
+- Check all three **Limited Use Certifications**:
+  1. I do not sell or transfer user data to third parties, outside of the approved use cases.
+  2. I do not use or transfer user data for purposes that are unrelated to my item's single purpose.
+  3. I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
 ---
 
-## Distribution
+## 4. Microsoft Edge Add-ons Submission Notes
 
-- **Visibility**: Public
-- **Regions**: All regions
+Microsoft Edge Add-ons accepts the exact same MV3 package (`today-jr-v1.0.0.zip`) and the same `1280x800` screenshots / `440x280` & `1400x560` promotional tiles:
 
-## Version History
-
-| Version | Date       | Changes                                                                                                                                                                                               | Status |
-| ------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| 1.0.0   | 2026-11-30 | Initial release: lookahead WPM controller, active-speech windowing, Natural/Hold/Boost silence modes, lookahead pre-braking, Brave Shields compatibility, Shadow-DOM player badge, and toolbar popup. | Draft  |
+1. Sign in to **Microsoft Partner Center** -> **Edge Add-ons** -> **New extension**.
+2. Upload `today-jr-v1.0.0.zip`.
+3. Reuse the Name, Short Description, Detailed Description, Category (**Productivity**), Homepage URL, Privacy Policy URL, and Support URL above.
+4. In **Notes for certification**, note: _"All caption parsing and playback speed calculations run 100% locally on https://www.youtube.com/_ watch pages with zero external servers or telemetry."*

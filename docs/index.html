@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Today Jr! - YouTube WPM Speed Control</title>
+    <meta
+      name="description"
+      content="Cruise control for YouTube speech. Auto-adjusts YouTube playback speed so every speaker plays at your ideal Words Per Minute."
+    />
+    <link rel="icon" href="assets/icon-128.png" type="image/png" />
+    <style>
+      :root {
+        color-scheme: dark light;
+        --bg: #0f0f0f;
+        --bg-card: #181818;
+        --bg-chip: #272727;
+        --border: rgba(255, 255, 255, 0.12);
+        --text: #f1f1f1;
+        --text-sec: #aaaaaa;
+        --text-muted: #8c8c8c;
+        --accent: #cc0029;
+        --accent-hover: #a80022;
+        --accent-soft: rgba(255, 0, 51, 0.14);
+        --accent-border: rgba(255, 0, 51, 0.36);
+        --accent-text: #ff708a;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #ffffff;
+          --bg-card: #f8f8f8;
+          --bg-chip: #f2f2f2;
+          --border: rgba(0, 0, 0, 0.1);
+          --text: #0f0f0f;
+          --text-sec: #606060;
+          --text-muted: #5c5c5c;
+          --accent-soft: rgba(255, 0, 51, 0.08);
+          --accent-border: rgba(255, 0, 51, 0.3);
+          --accent-text: #cc0029;
+        }
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Roboto", "YouTube Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap { max-width: 1020px; margin: 0 auto; padding: 32px 24px 56px; display: flex; flex-direction: column; gap: 48px; }
+      header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+      .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+      .brand img { width: 40px; height: 40px; border-radius: 9px; }
+      .brand span { font-size: 20px; font-weight: 700; }
+      nav { display: flex; align-items: center; gap: 18px; font-size: 14px; }
+      nav a { color: var(--text-sec); text-decoration: none; font-weight: 500; }
+      nav a:hover { color: var(--text); text-decoration: underline; }
+      .hero { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+      .badge {
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        border: 1px solid var(--accent-border);
+        color: var(--accent-text);
+        font-size: 13px;
+        font-weight: 600;
+      }
+      h1 { font-size: clamp(32px, 5vw, 48px); font-weight: 700; letter-spacing: -0.025em; line-height: 1.12; max-width: 780px; }
+      .lead { font-size: 18px; color: var(--text-sec); max-width: 680px; }
+      .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
+      .btn-primary, .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        padding: 11px 22px;
+        border-radius: 999px;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .btn-primary { background: var(--accent); color: #ffffff; }
+      .btn-primary:hover { background: var(--accent-hover); }
+      .btn-secondary { background: var(--bg-chip); border: 1px solid var(--border); color: var(--text); }
+      .btn-secondary:hover { border-color: var(--accent); }
+      .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+      .shots img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); display: block; }
+      .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+      .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 8px; }
+      .card h2 { font-size: 16px; font-weight: 700; }
+      .card p { font-size: 14px; color: var(--text-sec); }
+      footer { padding-top: 24px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 13px; color: var(--text-muted); }
+      footer a { color: var(--text-sec); text-decoration: none; }
+      footer a:hover { text-decoration: underline; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="./">
+          <img src="assets/icon-128.png" alt="Today Jr!" />
+          <span>Today Jr!</span>
+        </a>
+        <nav aria-label="Primary navigation">
+          <a href="privacy.html">Privacy Policy</a>
+          <a href="https://github.com/trevritchie/today-jr" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/trevritchie/today-jr/issues" target="_blank" rel="noopener noreferrer">Support</a>
+        </nav>
+      </header>
+
+      <section class="hero">
+        <span class="badge">Chrome · Brave · Microsoft Edge (Manifest V3)</span>
+        <h1>Cruise control for YouTube speech, by Words Per Minute.</h1>
+        <p class="lead">
+          Fixed 1.5x playback turns slow speakers normal and rapid speakers exhausting. Today Jr!
+          continuously adjusts YouTube speed so every speaker lands at your chosen pace - defaulting
+          to <strong>190 WPM</strong>, the cognitive sweet spot for focus and retention.
+        </p>
+        <div class="actions">
+          <a
+            class="btn-primary"
+            href="https://github.com/trevritchie/today-jr/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Download Latest Release (ZIP)
+          </a>
+          <a
+            class="btn-secondary"
+            href="https://github.com/trevritchie/today-jr"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            View Source on GitHub (MIT)
+          </a>
+        </div>
+      </section>
+
+      <section class="shots" aria-label="Screenshots">
+        <img src="assets/screenshot-1-player.png" alt="Today Jr! compact player-bar badge and frosted popover" />
+        <img src="assets/screenshot-2-popup-dark.png" alt="Today Jr! extension popup in YouTube Dark Mode" />
+        <img src="assets/screenshot-3-popup-light.png" alt="Today Jr! extension popup in YouTube Light Mode" />
+      </section>
+
+      <section class="features" aria-label="Core features">
+        <article class="card">
+          <h2>190 WPM Learning Default</h2>
+          <p>Grounded in speed-compression research to curb mind-wandering while protecting working-memory retention, with 4 presets (155, 190, 235, 270 WPM).</p>
+        </article>
+        <article class="card">
+          <h2>Skip Dead Air + Pre-Braking</h2>
+          <p>Handles Long Pauses cleanly: return to 1.0x, hold speed, or skip dead air while smoothly braking before the next spoken syllable.</p>
+        </article>
+        <article class="card">
+          <h2>Per-Channel Controls</h2>
+          <p>Dark Reader-style Global, This Channel, and Off modes for individual creators, stored locally with zero sync bloat.</p>
+        </article>
+        <article class="card">
+          <h2>100% Local &amp; Brave-Ready</h2>
+          <p>Zero tracking, zero external servers, no AudioContext fingerprinting. Works smoothly even with strict Brave Shields enabled.</p>
+        </article>
+      </section>
+
+      <footer>
+        <span>MIT License · © 2026 Trevor Ritchie</span>
+        <span>
+          <a href="privacy.html">Privacy Policy</a> ·
+          <a href="https://github.com/trevritchie/today-jr/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a>
+        </span>
+      </footer>
+    </div>
+  </body>
+</html>
