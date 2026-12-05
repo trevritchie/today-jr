@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Welcome to Today Jr! - YouTube WPM Speed Control</title>
+    <link rel="stylesheet" href="welcome.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="hero">
+        <div class="brand">
+          <img
+            src="../icons/icon-128.png"
+            alt="Today Jr! icon"
+            width="44"
+            height="44"
+            class="brand-logo"
+          />
+          <div>
+            <h1>Today Jr!</h1>
+            <p class="subtitle">Cruise control for YouTube speech - by Words Per Minute.</p>
+          </div>
+        </div>
+        <a
+          class="cta-btn"
+          href="https://www.youtube.com/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Try it on YouTube
+        </a>
+      </header>
+
+      <section class="grid" aria-label="Getting started">
+        <article class="card">
+          <span class="step-badge">1</span>
+          <h2>190 WPM Research Sweet Spot</h2>
+          <p>
+            Fixed 1.5x playback turns slow speakers normal and rapid speakers exhausting. Today Jr!
+            adjusts speed moment-to-moment so every speaker lands at your chosen Words Per Minute
+            (default <strong>190 WPM</strong>, backed by learning &amp; attention research).
+          </p>
+          <div class="preset-chips" aria-label="Target pace presets">
+            <span><strong>155</strong> Relaxed</span>
+            <span class="active"><strong>190</strong> Optimal</span>
+            <span><strong>235</strong> Brisk</span>
+            <span><strong>270</strong> Rapid</span>
+          </div>
+        </article>
+
+        <article class="card">
+          <span class="step-badge">2</span>
+          <h2>Right Inside the YouTube Player</h2>
+          <p>
+            Look for the compact speed badge next to CC and Settings on any YouTube video:
+          </p>
+          <ul class="bullet-list">
+            <li><strong>Click</strong> to open quick controls (presets, slider, Long Pauses, On/Off).</li>
+            <li><strong>Scroll wheel</strong> over the badge to nudge pace by <code>±5 wpm</code>.</li>
+            <li><strong>Middle-click</strong> to toggle Today Jr! on or off instantly.</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <span class="step-badge">3</span>
+          <h2>Long Pauses, Channels, &amp; Shortcuts</h2>
+          <p>
+            Keep silences over 3 seconds at <code>1.0x</code>, hold speech speed, or
+            <strong>Skip Dead Air</strong> while smoothly braking before the next word. Use
+            <strong>Channel Controls</strong> (Global, This Channel, or Off) to customize any
+            creator.
+          </p>
+          <div class="shortcuts-box">
+            <div class="shortcut-row">
+              <span>Toggle On/Off</span>
+              <kbd id="cmdToggleKey">Alt+J</kbd>
+            </div>
+            <div class="shortcut-row">
+              <span>+10 WPM</span>
+              <kbd id="cmdIncKey">Alt+Up</kbd>
+            </div>
+            <div class="shortcut-row">
+              <span>-10 WPM</span>
+              <kbd id="cmdDecKey">Alt+Down</kbd>
+            </div>
+            <button type="button" class="secondary-btn" id="customizeShortcutsBtn">
+              Customize Shortcuts
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <footer class="footer">
+        <span>100% local in your browser. Zero tracking or external servers.</span>
+        <nav class="footer-links" aria-label="Resources">
+          <a
+            href="https://trevritchie.github.io/today-jr/privacy.html"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Privacy Policy
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href="https://github.com/trevritchie/today-jr/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Report an Issue
+          </a>
+        </nav>
+      </footer>
+    </main>
+    <script src="welcome.js"></script>
+  </body>
+</html>

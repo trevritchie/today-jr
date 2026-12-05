@@ -29,6 +29,26 @@
   "background": {
     "service_worker": "background/service-worker.js"
   },
+  "commands": {
+    "toggle-enabled": {
+      "suggested_key": {
+        "default": "Alt+J"
+      },
+      "description": "Turn Today Jr! on/off (or resume auto pace)"
+    },
+    "increase-wpm": {
+      "suggested_key": {
+        "default": "Alt+Up"
+      },
+      "description": "Increase target pace by 10 WPM"
+    },
+    "decrease-wpm": {
+      "suggested_key": {
+        "default": "Alt+Down"
+      },
+      "description": "Decrease target pace by 10 WPM"
+    }
+  },
   "content_scripts": [
     {
       "matches": [

@@ -24,7 +24,7 @@ import {
   loadSettings,
   onSettingsChanged,
 } from '../shared/settings-store';
-import { buildPillStateFromSettings, isEditableEventTarget, PlayerPill } from './player-pill';
+import { buildPillStateFromSettings, PlayerPill } from './player-pill';
 
 const MAIN_SOURCE = 'today-jr-main';
 const ISOLATED_SOURCE = 'today-jr-isolated';
@@ -767,6 +767,18 @@ function registerRuntimeListeners(): void {
       return true;
     }
 
+    if (message.type === 'TJ_COMMAND') {
+      if (!activeVideoId) return false;
+      if (message.command === 'toggle-enabled') {
+        void toggleEnabledOrResume();
+      } else if (message.command === 'increase-wpm') {
+        void adjustTargetWpm(10);
+      } else if (message.command === 'decrease-wpm') {
+        void adjustTargetWpm(-10);
+      }
+      return false;
+    }
+
     return false;
   });
 
@@ -808,24 +820,6 @@ function registerRuntimeListeners(): void {
       timeline = parsed;
       controller.setTimeline(parsed);
       runSingleTick(true);
-    }
-  });
-
-  window.addEventListener('keydown', (event: KeyboardEvent) => {
-    if (!activeVideoId || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-      return;
-    }
-    if (isEditableEventTarget(event.target)) return;
-
-    if (event.code === 'KeyJ') {
-      event.preventDefault();
-      void toggleEnabledOrResume();
-    } else if (event.code === 'ArrowUp') {
-      event.preventDefault();
-      void adjustTargetWpm(10);
-    } else if (event.code === 'ArrowDown') {
-      event.preventDefault();
-      void adjustTargetWpm(-10);
     }
   });
 

@@ -87,6 +87,9 @@ const channelModeButtons = Array.from(
   document.querySelectorAll<HTMLButtonElement>('[data-channel-mode]'),
 );
 const channelHintText = byId<HTMLParagraphElement>('channelHintText');
+const shortcutToggleWrap = byId<HTMLSpanElement>('shortcutToggleWrap');
+const shortcutWpmWrap = byId<HTMLSpanElement>('shortcutWpmWrap');
+const customizeShortcutsBtn = byId<HTMLButtonElement>('customizeShortcutsBtn');
 
 function formatDuration(sec: number): string {
   const sign = sec < 0 ? '-' : '';
@@ -438,6 +441,46 @@ function wireEventListeners(): void {
   window.addEventListener('pagehide', () => {
     void settingsWriter.flush();
   });
+
+  customizeShortcutsBtn.addEventListener('click', () => {
+    void (async () => {
+      try {
+        await chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+      } catch {
+        // Ignore in preview/test environments
+      }
+    })();
+  });
+}
+
+function renderShortcutBadge(container: HTMLSpanElement, keys: string, label: string): void {
+  const kbd = document.createElement('kbd');
+  kbd.textContent = keys || 'Not set';
+  const text = document.createTextNode(` ${label}`);
+  container.replaceChildren(kbd, text);
+}
+
+async function syncCommandShortcuts(): Promise<void> {
+  try {
+    const commands = await chrome.commands?.getAll?.();
+    if (!Array.isArray(commands) || commands.length === 0) return;
+
+    const toggleCmd = commands.find((c) => c.name === 'toggle-enabled');
+    const incCmd = commands.find((c) => c.name === 'increase-wpm');
+    const decCmd = commands.find((c) => c.name === 'decrease-wpm');
+
+    if (toggleCmd) {
+      renderShortcutBadge(shortcutToggleWrap, toggleCmd.shortcut ?? '', 'Toggle');
+    }
+
+    const incKey = incCmd?.shortcut ?? '';
+    const decKey = decCmd?.shortcut ?? '';
+    const combinedWpm =
+      incKey && decKey ? `${incKey} / ${decKey}` : incKey || decKey || '';
+    renderShortcutBadge(shortcutWpmWrap, combinedWpm, '±10 wpm');
+  } catch {
+    // Keep fallback labels if commands API is unavailable
+  }
 }
 
 async function initPopup(): Promise<void> {
@@ -449,6 +492,7 @@ async function initPopup(): Promise<void> {
 
   renderSettingsUi();
   wireEventListeners();
+  void syncCommandShortcuts();
   await pollActiveTabTelemetry();
   window.setInterval(() => {
     void pollActiveTabTelemetry();

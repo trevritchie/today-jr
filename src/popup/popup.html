@@ -346,11 +346,18 @@
       </div>
 
       <footer class="footer">
-        <span class="shortcut"><kbd>Alt</kbd><kbd>J</kbd> Toggle</span>
+        <span class="shortcut" id="shortcutToggleWrap"><kbd>Alt+J</kbd> Toggle</span>
         <span class="shortcut-sep" aria-hidden="true">·</span>
-        <span class="shortcut"><kbd>Alt</kbd><kbd>↑</kbd><kbd>↓</kbd> ±10 wpm</span>
+        <span class="shortcut" id="shortcutWpmWrap"><kbd>Alt+↑/↓</kbd> ±10 wpm</span>
         <span class="shortcut-sep" aria-hidden="true">·</span>
-        <span class="shortcut">Scroll badge</span>
+        <button
+          type="button"
+          class="shortcut-link"
+          id="customizeShortcutsBtn"
+          title="Customize keyboard shortcuts in browser settings"
+        >
+          Customize
+        </button>
       </footer>
     </main>
     <script src="popup.js"></script>

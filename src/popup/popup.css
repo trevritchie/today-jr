@@ -949,6 +949,29 @@ body {
   opacity: 0.5;
 }
 
+.shortcut-link {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 1px 4px;
+  border-radius: 4px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.shortcut-link:hover {
+  color: var(--text-primary);
+}
+
+.shortcut-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 [hidden] {
   display: none !important;
 }
