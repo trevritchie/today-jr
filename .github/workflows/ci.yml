@@ -38,7 +38,7 @@ jobs:
         run: npm run package
 
       - name: Upload extension ZIP artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: today-jr-extension
           path: today-jr-v*.zip
