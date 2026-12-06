@@ -109,19 +109,6 @@ export function updateScopedPaceSettings(
 }
 
 /**
- * Removes any custom or off rule for a channel, returning it to global settings.
- */
-export function removeChannelRule(settings: TodayJrSettings, channelId: string): TodayJrSettings {
-  const id = channelId.trim();
-  if (!id) return settings;
-  return sanitizeSettings({
-    ...settings,
-    ignoredChannels: settings.ignoredChannels.filter((ch) => ch.id !== id),
-    channelOverrides: settings.channelOverrides.filter((ch) => ch.id !== id),
-  });
-}
-
-/**
  * Returns a concise plain-English caption describing the channel's active mode.
  */
 export function describeChannelMode(mode: ChannelControlMode, channelName?: string): string {

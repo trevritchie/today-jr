@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
@@ -13,9 +13,12 @@ async function buildExtension() {
   rmSync(DIST, { recursive: true, force: true });
   mkdirSync(DIST, { recursive: true });
 
-  // Generate fresh PNG icons into public/icons and copy to dist/icons
+  // Generate PNG icons only if missing so tracked public/icons PNGs stay clean across builds
   const publicIconsDir = resolve(ROOT, 'public/icons');
-  generateAllIcons(publicIconsDir);
+  const expectedIcons = ['icon-16.png', 'icon-48.png', 'icon-128.png'];
+  if (expectedIcons.some((name) => !existsSync(resolve(publicIconsDir, name)))) {
+    generateAllIcons(publicIconsDir);
+  }
   cpSync(publicIconsDir, resolve(DIST, 'icons'), { recursive: true });
 
   // Inject package.json version into dist/manifest.json (single source of truth)
@@ -64,7 +67,7 @@ async function buildExtension() {
         bundle: true,
         format: 'iife',
         platform: 'browser',
-        target: ['chrome120'],
+        target: ['chrome111'],
         sourcemap: false,
         minify: false,
         legalComments: 'none',

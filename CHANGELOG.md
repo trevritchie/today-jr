@@ -4,6 +4,23 @@ All notable changes to **Today Jr! - YouTube WPM Speed Control** will be documen
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-06
+
+### Fixed
+
+- Synchronized `settingsWriter` observed storage caches across popup and content-script contexts so repeated toggles and channel-rule resets always persist reliably.
+- Ignored same-context `chrome.storage.onChanged` self-echoes during pending writes and serialized change notifications so rapid slider drags and wheel/shortcut nudges are never reverted mid-interaction.
+- Separated `PlayerPill.unmount()` from `destroy()` and scoped `Escape`/outside-click document listeners to open popovers so YouTube SPA navigation never breaks dismissal or requires double-clicks.
+- Wired `AbortController` teardown across all content-script DOM/window listeners and runtime message handlers so orphaned extension scripts never resurrect zombie pills after extension reload.
+- Fixed dual-thumb Speed Limits slider z-index stacking when both thumbs meet at `2.00x`, avoided awaiting cloned timedtext streams on YouTube's `fetch()` path, cleared reused XHR URL tracking, and replied cleanly to malformed `WARM_CAPTIONS` requests.
+- Reset playback speed to `1.0x` consistently when Today Jr! is turned Off during `manual_override`, guarded keyboard commands inside editable YouTube inputs, sent `sendResponse({ ok: true })` from `TJ_COMMAND`, and prevented `migrateIfNeeded()` from clobbering un-synced profiles on install.
+- Remediated WCAG 2.2 AA color contrast ratios across both Dark and Light popup/welcome views and eliminated duplicate checkbox `<label>` associations.
+
+### Changed
+
+- Updated default `commands` shortcuts to non-colliding `Alt+Shift+J`, `Alt+Shift+Up`, and `Alt+Shift+Down`.
+- Decomposed player pill and YouTube content-script modules under 1,000 lines, removed dead code, migrated `store-assets.mjs` to Playwright, targeted `chrome111` in builds, stopped mutating tracked `public/icons/` on build, and hardened CI/release workflows.
+
 ## [1.0.0] - 2026-12-05
 
 ### Added

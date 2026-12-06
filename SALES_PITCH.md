@@ -162,8 +162,8 @@ HOW TO USE
 3. Sit back as Today Jr! adapts to every speaker automatically.
 
 KEYBOARD SHORTCUTS
-• Alt+J - Toggle Today Jr! on/off (or resume auto pace)
-• Alt+Up / Alt+Down - Adjust Target WPM by ±10
+• Alt+Shift+J - Toggle Today Jr! on/off (or resume auto pace)
+• Alt+Shift+Up / Alt+Shift+Down - Adjust Target WPM by ±10
 
 PRIVACY & PERMISSIONS
 Today Jr! runs completely inside your browser on YouTube watch pages. It never collects, logs, or sends your browsing history or viewing activity to any external server. Your preferences are stored solely via your browser's built-in extension settings storage.

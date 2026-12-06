@@ -6,6 +6,7 @@ import {
   loadSettings,
   LOCAL_RULES_KEY,
   migrateIfNeeded,
+  onSettingsChanged,
   splitForStorage,
   SYNC_KEY,
 } from '../src/shared/settings-store';
@@ -17,6 +18,11 @@ interface MockStorageArea {
   get: (key: string) => Promise<Record<string, unknown>>;
   set: (obj: Record<string, unknown>) => Promise<void>;
 }
+
+type ChangeListener = (
+  changes: Record<string, chrome.storage.StorageChange>,
+  areaName: string,
+) => void;
 
 function makeMockArea(initial: Record<string, unknown> = {}): MockStorageArea {
   return {
@@ -41,17 +47,32 @@ function makeMockArea(initial: Record<string, unknown> = {}): MockStorageArea {
 
 let syncArea: MockStorageArea;
 let localArea: MockStorageArea;
+let listeners: Set<ChangeListener>;
+
+function emitStorageChange(areaName: 'sync' | 'local', key: string): void {
+  const changes: Record<string, chrome.storage.StorageChange> = {
+    [key]: { newValue: areaName === 'sync' ? syncArea.data[key] : localArea.data[key] },
+  };
+  for (const listener of listeners) {
+    listener(changes, areaName);
+  }
+}
 
 beforeEach(() => {
   syncArea = makeMockArea();
   localArea = makeMockArea();
+  listeners = new Set();
   (globalThis as unknown as { chrome: unknown }).chrome = {
     storage: {
       sync: syncArea,
       local: localArea,
       onChanged: {
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
+        addListener: vi.fn((fn: ChangeListener) => {
+          listeners.add(fn);
+        }),
+        removeListener: vi.fn((fn: ChangeListener) => {
+          listeners.delete(fn);
+        }),
       },
     },
   };
@@ -107,6 +128,21 @@ describe('settings-store', () => {
     expect(loaded.channelOverrides[0]?.id).toBe('UC_custom');
   });
 
+  it('does not clobber un-synced profiles when sync storage is empty during migrateIfNeeded', async () => {
+    localArea.data[LOCAL_RULES_KEY] = {
+      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      ignoredChannels: [{ id: 'UC_keep', name: 'Keep Me', updatedAt: 100 }],
+      channelOverrides: [],
+    };
+
+    await migrateIfNeeded();
+
+    expect(syncArea.setCalls).toBe(0);
+    expect(localArea.setCalls).toBe(0);
+    const loaded = await loadSettings();
+    expect(loaded.ignoredChannels[0]?.id).toBe('UC_keep');
+  });
+
   it('splits sync and local payloads and skips writing unchanged areas', async () => {
     const writer = createSettingsWriter({ throttleMs: 1000 });
     const s1: TodayJrSettings = {
@@ -124,6 +160,90 @@ describe('settings-store', () => {
     expect(syncArea.setCalls).toBe(2);
     expect(localArea.setCalls).toBe(1);
     writer.dispose();
+  });
+
+  it('persists cross-UI toggle cycles when syncObserved keeps writer cache current', async () => {
+    const writer = createSettingsWriter({ throttleMs: 1000 });
+
+    writer.save({ ...DEFAULT_SETTINGS, enabled: false });
+    await writer.flush();
+    expect(syncArea.setCalls).toBe(1);
+    expect((await loadSettings()).enabled).toBe(false);
+
+    // Another UI (e.g. popup) writes enabled: true; this context receives and syncs it
+    const externalTrue: TodayJrSettings = { ...DEFAULT_SETTINGS, enabled: true };
+    const { syncPayload } = splitForStorage(externalTrue);
+    await syncArea.set({ [SYNC_KEY]: syncPayload });
+    writer.syncObserved(externalTrue);
+
+    // Turning enabled: false again MUST still write to storage instead of hitting stale cache
+    writer.save({ ...DEFAULT_SETTINGS, enabled: false });
+    await writer.flush();
+    expect(syncArea.setCalls).toBe(3);
+    expect((await loadSettings()).enabled).toBe(false);
+    writer.dispose();
+  });
+
+  it('reports pending and last-written state accurately to suppress self-echoes', async () => {
+    vi.useFakeTimers();
+    try {
+      const writer = createSettingsWriter({ throttleMs: 1000 });
+      const s1 = writer.save({ ...DEFAULT_SETTINGS, targetWpm: 195 });
+      await vi.advanceTimersByTimeAsync(10);
+
+      // Leading write completed; now queue trailing write
+      const s2 = writer.save({ ...DEFAULT_SETTINGS, targetWpm: 250 });
+      expect(writer.hasPending()).toBe(true);
+      expect(writer.matchesLastWritten(s1)).toBe(true);
+      expect(writer.matchesLastWritten(s2)).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(writer.hasPending()).toBe(false);
+      expect(writer.matchesLastWritten(s2)).toBe(true);
+      expect(writer.matchesLastWritten({ ...s2, targetWpm: 260 })).toBe(false);
+      writer.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores out-of-order storage reads and stops callbacks after unsubscribe', async () => {
+    const resolvers: Array<() => void> = [];
+    let callIdx = 0;
+    syncArea.get = async (key: string) => {
+      const current = ++callIdx;
+      const snapshot = current === 1 ? { targetWpm: 210 } : { targetWpm: 260 };
+      await new Promise<void>((resolve) => {
+        resolvers.push(resolve);
+      });
+      return { [key]: { ...DEFAULT_SETTINGS, ...snapshot } };
+    };
+
+    const observed: number[] = [];
+    const unsubscribe = onSettingsChanged((merged) => {
+      observed.push(merged.targetWpm);
+    });
+
+    emitStorageChange('sync', SYNC_KEY);
+    emitStorageChange('sync', SYNC_KEY);
+
+    // Second change finishes first (260), then stale first read resolves (210)
+    resolvers[1]();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    resolvers[0]();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(observed).toEqual([260]);
+
+    unsubscribe();
+    emitStorageChange('sync', SYNC_KEY);
+    resolvers[2]?.();
+    await Promise.resolve();
+    expect(observed).toEqual([260]);
   });
 
   it('throttles rapid slider saves and persists the final value', async () => {
@@ -160,6 +280,34 @@ describe('settings-store', () => {
 
       await vi.advanceTimersByTimeAsync(600);
       expect((await loadSettings()).targetWpm).toBe(230);
+      writer.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not retry permanently or poison cache on QUOTA_BYTES_PER_ITEM errors', async () => {
+    vi.useFakeTimers();
+    try {
+      const writer = createSettingsWriter({ throttleMs: 1000, retryDelayMs: 200, maxRetries: 2 });
+      writer.save({ ...DEFAULT_SETTINGS, targetWpm: 200 });
+      await writer.flush();
+      expect(syncArea.setCalls).toBe(1);
+
+      syncArea.failNextWith = new Error('QUOTA_BYTES_PER_ITEM quota exceeded');
+      writer.save({ ...DEFAULT_SETTINGS, targetWpm: 240 });
+      await writer.flush();
+      expect(syncArea.setCalls).toBe(2);
+
+      // Permanent item-size error must not trigger timer retry loops
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(syncArea.setCalls).toBe(2);
+
+      // Cache must not be poisoned, so a subsequent save of 240 still attempts storage write
+      writer.save({ ...DEFAULT_SETTINGS, targetWpm: 240 });
+      await writer.flush();
+      expect(syncArea.setCalls).toBe(3);
+      expect((await loadSettings()).targetWpm).toBe(240);
       writer.dispose();
     } finally {
       vi.useRealTimers();

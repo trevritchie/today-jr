@@ -21,6 +21,7 @@ import {
   describeSilenceMode,
   isOptimalLearningWpm,
   resolveDualSpeedBounds,
+  resolveDualThumbZIndices,
   sliderFillPercent,
   SPEED_AXIS_MAX,
   SPEED_AXIS_MIN,
@@ -29,6 +30,8 @@ import {
 let currentSettings: TodayJrSettings = { ...DEFAULT_SETTINGS };
 let activeTabId: number | null = null;
 let activeChannel: { id: string; name: string } | null = null;
+let unsubscribeSettings: (() => void) | null = null;
+let telemetryIntervalId: number | null = null;
 const settingsWriter = createSettingsWriter({ throttleMs: 1000 });
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -132,13 +135,9 @@ function getDisplayedSettings(): TodayJrSettings {
 }
 
 function syncThumbZIndices(displayed: TodayJrSettings): void {
-  if (displayed.minSpeed >= displayed.maxSpeed - 0.05) {
-    minSpeedRange.style.zIndex = displayed.minSpeed >= 2.0 ? '2' : '3';
-    maxSpeedRange.style.zIndex = displayed.minSpeed >= 2.0 ? '4' : '4';
-  } else {
-    minSpeedRange.style.zIndex = '3';
-    maxSpeedRange.style.zIndex = '3';
-  }
+  const { minZ, maxZ } = resolveDualThumbZIndices(displayed.minSpeed, displayed.maxSpeed);
+  minSpeedRange.style.zIndex = minZ;
+  maxSpeedRange.style.zIndex = maxZ;
 }
 
 function renderSettingsUi(): void {
@@ -422,13 +421,23 @@ function wireEventListeners(): void {
     })();
   });
 
-  onSettingsChanged((merged) => {
+  unsubscribeSettings = onSettingsChanged((merged) => {
+    if (settingsWriter.hasPending() || settingsWriter.matchesLastWritten(merged)) {
+      return;
+    }
+    settingsWriter.syncObserved(merged);
     currentSettings = merged;
     renderSettingsUi();
   });
 
   window.addEventListener('pagehide', () => {
     void settingsWriter.flush();
+    unsubscribeSettings?.();
+    unsubscribeSettings = null;
+    if (telemetryIntervalId !== null) {
+      window.clearInterval(telemetryIntervalId);
+      telemetryIntervalId = null;
+    }
   });
 
   customizeShortcutsBtn.addEventListener('click', () => {
@@ -474,6 +483,7 @@ async function syncCommandShortcuts(): Promise<void> {
 async function initPopup(): Promise<void> {
   try {
     currentSettings = await loadSettings();
+    settingsWriter.syncObserved(currentSettings);
   } catch {
     currentSettings = { ...DEFAULT_SETTINGS };
   }
@@ -482,7 +492,7 @@ async function initPopup(): Promise<void> {
   wireEventListeners();
   void syncCommandShortcuts();
   await pollActiveTabTelemetry();
-  window.setInterval(() => {
+  telemetryIntervalId = window.setInterval(() => {
     void pollActiveTabTelemetry();
   }, 500);
 }

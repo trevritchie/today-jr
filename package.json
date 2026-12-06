@@ -1,6 +1,6 @@
 {
   "name": "today-jr",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Today Jr! - Controls YouTube playback speed automatically based on speaker Words Per Minute (WPM).",
   "type": "module",
   "private": true,

@@ -1,17 +1,8 @@
-import { spawn } from 'node:child_process';
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
-import { dirname, extname, resolve } from 'node:path';
+import { dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
 import esbuild from 'esbuild';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -45,10 +36,10 @@ function assertPngDimensions(filePath, expectedW, expectedH) {
 
 async function buildPillPreviewBundle() {
   const entryCode = `
-    import { PlayerPill, buildPillStateFromSettings } from '${ROOT}/src/content/player-pill.ts';
-    import { DEFAULT_SETTINGS } from '${ROOT}/src/core/types.ts';
+    import { PlayerPill, buildPillStateFromSettings } from './src/content/player-pill.ts';
+    import { DEFAULT_SETTINGS } from './src/core/types.ts';
 
-    let settings = { ...DEFAULT_SETTINGS, targetWpm: 235 };
+    const settings = { ...DEFAULT_SETTINGS, targetWpm: 235 };
     const pill = new PlayerPill({
       onToggleEnabled: () => {},
       onAdjustWpm: () => {},
@@ -56,14 +47,7 @@ async function buildPillPreviewBundle() {
       onSelectSilenceMode: () => {},
     });
 
-    const state = buildPillStateFromSettings(
-      settings,
-      'speaking',
-      142,
-      1.65,
-      'UC_mkbhd',
-      'Marques Brownlee',
-    );
+    const state = buildPillStateFromSettings(settings, 'speaking', 1.65);
     pill.ensureMounted();
     pill.update(state);
     pill.renderSyncForTest();
@@ -80,7 +64,7 @@ async function buildPillPreviewBundle() {
     write: false,
     format: 'iife',
     platform: 'browser',
-    target: ['chrome120'],
+    target: ['chrome111'],
   });
   return result.outputFiles[0].text;
 }
@@ -411,9 +395,9 @@ function buildChromeMockScript(initialSettings, telemetry) {
         },
         commands: {
           getAll: async () => [
-            { name: 'toggle-enabled', shortcut: 'Alt+J' },
-            { name: 'increase-wpm', shortcut: 'Alt+Up' },
-            { name: 'decrease-wpm', shortcut: 'Alt+Down' },
+            { name: 'toggle-enabled', shortcut: 'Alt+Shift+J' },
+            { name: 'increase-wpm', shortcut: 'Alt+Shift+Up' },
+            { name: 'decrease-wpm', shortcut: 'Alt+Shift+Down' },
           ],
         },
         runtime: { sendMessage: async () => ({ ok: true }) },
@@ -422,51 +406,11 @@ function buildChromeMockScript(initialSettings, telemetry) {
   `;
 }
 
-class CdpClient {
-  constructor(wsUrl) {
-    this.ws = new WebSocket(wsUrl);
-    this.id = 0;
-    this.pending = new Map();
-    this.ws.addEventListener('message', (ev) => {
-      const msg = JSON.parse(ev.data);
-      if (msg.id && this.pending.has(msg.id)) {
-        const { resolve, reject } = this.pending.get(msg.id);
-        this.pending.delete(msg.id);
-        if (msg.error) reject(new Error(msg.error.message));
-        else resolve(msg.result);
-      }
-    });
-  }
-  async open() {
-    if (this.ws.readyState === WebSocket.OPEN) return;
-    await new Promise((resolve, reject) => {
-      this.ws.addEventListener('open', resolve, { once: true });
-      this.ws.addEventListener('error', reject, { once: true });
-    });
-  }
-  send(method, params = {}) {
-    const id = ++this.id;
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.ws.send(JSON.stringify({ id, method, params }));
-    });
-  }
-  close() {
-    this.ws.close();
-  }
-}
-
-async function renderPage(cdp, url, width, height, outPath) {
-  await cdp.send('Emulation.setDeviceMetricsOverride', {
-    width,
-    height,
-    deviceScaleFactor: 1,
-    mobile: false,
-  });
-  await cdp.send('Page.navigate', { url });
-  await new Promise((r) => setTimeout(r, 450));
-  const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-  writeFileSync(outPath, Buffer.from(shot.data, 'base64'));
+async function renderPage(page, url, width, height, outPath) {
+  await page.setViewportSize({ width, height });
+  await page.goto(url, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: outPath });
   assertPngDimensions(outPath, width, height);
 }
 
@@ -583,6 +527,7 @@ async function main() {
     '/promo-marquee.html': buildMarqueePromoHtml(),
   };
 
+  const distPrefix = DIST.endsWith(sep) ? DIST : DIST + sep;
   const server = createServer((req, res) => {
     const parsed = new URL(req.url || '/', 'http://127.0.0.1');
     if (parsed.pathname === '/pill-preview.js') {
@@ -600,7 +545,7 @@ async function main() {
       let html = readFileSync(resolve(DIST, 'popup/popup.html'), 'utf8');
       html = html.replace(
         '<script src="popup.js"></script>',
-        `<script>${mocks[mockKey]}</script><script src="popup.js"></script>`,
+        `<script>${mocks[mockKey] ?? mocks.dark}</script><script src="popup.js"></script>`,
       );
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(html);
@@ -609,7 +554,7 @@ async function main() {
 
     const rel = parsed.pathname.replace(/^\/+/, '');
     const filePath = resolve(DIST, rel);
-    if (!filePath.startsWith(DIST)) {
+    if (!filePath.startsWith(distPrefix)) {
       res.writeHead(403);
       res.end('Forbidden');
       return;
@@ -630,46 +575,13 @@ async function main() {
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
 
-  const chromiumPath = process.env.PW_CHROMIUM_PATH || '/usr/bin/chromium';
-  const userDataDir = mkdtempSync(resolve(tmpdir(), 'today-jr-assets-'));
-  const chrome = spawn(
-    chromiumPath,
-    [
-      '--headless=new',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${userDataDir}`,
-      '--disable-gpu',
-      '--no-first-run',
-      '--no-default-browser-check',
-      'about:blank',
-    ],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-
-  const wsUrl = await new Promise((resolveWs, rejectWs) => {
-    let stderrBuf = '';
-    const timer = setTimeout(
-      () => rejectWs(new Error(`Timeout waiting for DevTools URL: ${stderrBuf}`)),
-      10000,
-    );
-    chrome.stderr.on('data', (chunk) => {
-      stderrBuf += chunk.toString();
-      const match = stderrBuf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-      if (match) {
-        clearTimeout(timer);
-        resolveWs(match[1]);
-      }
-    });
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.PW_CHROMIUM_PATH || undefined,
   });
 
-  const debugOrigin = wsUrl.replace(/^ws:/, 'http:').replace(/\/devtools\/browser\/.*$/, '');
-  const targets = await (await fetch(`${debugOrigin}/json/list`)).json();
-  const pageTarget = targets.find((t) => t.type === 'page') || targets[0];
-  const cdp = new CdpClient(pageTarget.webSocketDebuggerUrl);
-  await cdp.open();
-  await cdp.send('Page.enable');
-
   try {
+    const page = await browser.newPage();
     const jobs = [
       ['/stage-player.html', 1280, 800, 'screenshot-1-player.png'],
       ['/stage-popup-dark.html', 1280, 800, 'screenshot-2-popup-dark.png'],
@@ -682,7 +594,7 @@ async function main() {
 
     for (const [path, w, h, name] of jobs) {
       const outPath = resolve(STORE_DIR, name);
-      await renderPage(cdp, `${baseUrl}${path}`, w, h, outPath);
+      await renderPage(page, `${baseUrl}${path}`, w, h, outPath);
       console.log(`Generated ${w}x${h} -> ${outPath}`);
     }
 
@@ -703,10 +615,8 @@ async function main() {
       resolve(DOCS_ASSETS_DIR, 'icon-128.png'),
     );
   } finally {
-    cdp.close();
-    chrome.kill('SIGTERM');
-    server.close();
-    rmSync(userDataDir, { recursive: true, force: true });
+    await browser.close();
+    await new Promise((r) => server.close(r));
   }
 }
 

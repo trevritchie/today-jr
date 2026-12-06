@@ -6,7 +6,7 @@
   --border-subtle: rgba(255, 255, 255, 0.12);
   --text-primary: #f1f1f1;
   --text-secondary: #aaaaaa;
-  --text-muted: #8c8c8c;
+  --text-muted: #949494;
   --accent: #ff0033;
   --accent-fill: #cc0029;
   --accent-hover: #a80022;
@@ -23,10 +23,10 @@
     --border-subtle: rgba(0, 0, 0, 0.1);
     --text-primary: #0f0f0f;
     --text-secondary: #606060;
-    --text-muted: #717171;
+    --text-muted: #5c5c5c;
     --accent-soft: rgba(255, 0, 51, 0.08);
     --accent-border: rgba(255, 0, 51, 0.3);
-    --accent-text: #cc0029;
+    --accent-text: #b80024;
   }
 }
 
@@ -258,4 +258,13 @@ kbd {
 .footer-links a:hover {
   color: var(--text-primary);
   text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

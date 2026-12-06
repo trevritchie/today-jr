@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   describeChannelMode,
   getChannelMode,
-  removeChannelRule,
   resolveEffectiveSettings,
   setChannelControlMode,
   updateScopedPaceSettings,
@@ -107,7 +106,7 @@ describe('channel-settings', () => {
       autoSkipMusic: false,
     });
 
-    const cleared = removeChannelRule(dirty, 'UC_custom');
+    const cleared = setChannelControlMode(dirty, 'UC_custom', 'Custom Channel', 'global');
     expect(cleared.channelOverrides).toHaveLength(0);
     expect(getChannelMode(cleared, 'UC_custom')).toBe('global');
 

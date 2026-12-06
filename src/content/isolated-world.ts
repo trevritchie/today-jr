@@ -1,13 +1,11 @@
 import {
   getChannelMode,
   resolveEffectiveSettings,
-  setChannelControlMode,
   updateScopedPaceSettings,
 } from '../core/channel-settings';
 import { SpeedController } from '../core/speed-controller';
 import { parseJson3Transcript } from '../core/transcript-parser';
 import {
-  CaptionTrackInfo,
   ControllerStatus,
   DEFAULT_SETTINGS,
   MainWorldVideoMeta,
@@ -15,20 +13,26 @@ import {
   SilenceMode,
   TodayJrSettings,
   TranscriptTimeline,
-  UiTheme,
   VideoTelemetry,
 } from '../core/types';
 import { debug } from '../shared/log';
 import { createSettingsWriter, loadSettings, onSettingsChanged } from '../shared/settings-store';
 import { buildPillStateFromSettings, PlayerPill } from './player-pill';
+import { loadCaptionsWithFallback, MAIN_SOURCE, queryMetaWithRetries } from './youtube-captions';
+import {
+  detectYouTubeTheme,
+  getWatchVideoId,
+  isAdShowing,
+  isEditableEventTarget,
+  isSpeedmasterActive,
+} from './youtube-dom';
 
-const MAIN_SOURCE = 'today-jr-main';
-const ISOLATED_SOURCE = 'today-jr-isolated';
 const TICK_INTERVAL_MS = 250;
 
 let settings: TodayJrSettings = { ...DEFAULT_SETTINGS };
 const settingsWriter = createSettingsWriter({ throttleMs: 1000 });
 const controller = new SpeedController(settings);
+const lifecycleAbort = new AbortController();
 let orphaned = false;
 let unsubscribeSettings: (() => void) | null = null;
 
@@ -40,7 +44,6 @@ let tickIntervalId: number | null = null;
 let lastTickWallMs = 0;
 
 let manualOverride = false;
-let isInternalRateWrite = false;
 let lastWrittenRate = 1.0;
 let lastStatus: ControllerStatus = 'idle';
 let lastSpeakerWpm: number | null = null;
@@ -53,48 +56,16 @@ const pill = new PlayerPill({
   onToggleEnabled: () => {
     void toggleEnabledOrResume();
   },
-  onAdjustWpm: (deltaWpm) => {
-    void adjustTargetWpm(deltaWpm);
+  onAdjustWpm: (deltaWpm, immediate = false) => {
+    void adjustTargetWpm(deltaWpm, immediate);
   },
-  onSetTargetWpm: (targetWpm) => {
-    void setTargetWpmDirect(targetWpm);
+  onSetTargetWpm: (targetWpm, immediate = false) => {
+    void setTargetWpmDirect(targetWpm, immediate);
   },
   onSelectSilenceMode: (mode) => {
     void setSilenceMode(mode);
   },
-  onToggleIgnoreChannel: () => {
-    void toggleIgnoreCurrentChannel();
-  },
 });
-
-function getWatchVideoId(): string | null {
-  if (window.location.pathname !== '/watch') return null;
-  const v = new URLSearchParams(window.location.search).get('v');
-  return v && v.trim() ? v.trim() : null;
-}
-
-function isAdShowing(): boolean {
-  const player = document.getElementById('movie_player');
-  if (!player) return false;
-  return player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting');
-}
-
-function isSpeedmasterActive(): boolean {
-  const player = document.getElementById('movie_player');
-  if (player?.classList.contains('ytp-speedmaster-active')) return true;
-  const overlay = document.querySelector('#movie_player .ytp-speedmaster-overlay');
-  if (overlay instanceof HTMLElement) {
-    const style = window.getComputedStyle(overlay);
-    if (
-      style.display !== 'none' &&
-      style.visibility !== 'hidden' &&
-      overlay.offsetParent !== null
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
 
 function getEffectiveSettings(): TodayJrSettings {
   return resolveEffectiveSettings(settings, videoMeta?.channelId);
@@ -112,21 +83,13 @@ function isMusicCategoryBypass(): boolean {
 function writePlaybackRate(rate: number): void {
   const video = boundVideoEl;
   if (!video) return;
-  try {
-    video.preservesPitch = true;
-    if (Math.abs(video.playbackRate - rate) < 0.005) {
-      lastWrittenRate = video.playbackRate;
-      return;
-    }
-    isInternalRateWrite = true;
-    lastWrittenRate = rate;
-    video.playbackRate = rate;
-  } finally {
-    // Allow synchronous ratechange event to read isInternalRateWrite=true before clearing
-    queueMicrotask(() => {
-      isInternalRateWrite = false;
-    });
+  video.preservesPitch = true;
+  if (Math.abs(video.playbackRate - rate) < 0.005) {
+    lastWrittenRate = video.playbackRate;
+    return;
   }
+  video.playbackRate = rate;
+  lastWrittenRate = video.playbackRate;
 }
 
 function isContextValid(): boolean {
@@ -141,11 +104,17 @@ function isContextValid(): boolean {
 function teardownOrphanedScript(): void {
   if (orphaned) return;
   orphaned = true;
+  lifecycleAbort.abort();
   stopTickLoop();
   detachVideoListeners();
   settingsWriter.dispose();
   unsubscribeSettings?.();
   unsubscribeSettings = null;
+  try {
+    chrome.runtime.onMessage.removeListener(handleRuntimeMessage);
+  } catch {
+    // Context already invalidated
+  }
   pill.destroy();
   debug('Extension context invalidated; tore down orphaned content script');
 }
@@ -159,6 +128,7 @@ function persistSettings(next: TodayJrSettings, immediate = true): void {
 }
 
 async function toggleEnabledOrResume(): Promise<void> {
+  if (orphaned) return;
   if (manualOverride && settings.enabled) {
     manualOverride = false;
     pill.showToast('Today Jr! Auto resumed');
@@ -181,12 +151,13 @@ async function toggleEnabledOrResume(): Promise<void> {
   syncUiAndBadge();
 }
 
-async function adjustTargetWpm(deltaWpm: number): Promise<void> {
+async function adjustTargetWpm(deltaWpm: number, immediate = false): Promise<void> {
+  if (orphaned) return;
   const effective = getEffectiveSettings();
   const nextWpm = Math.max(80, Math.min(450, effective.targetWpm + deltaWpm));
   persistSettings(
     updateScopedPaceSettings(settings, videoMeta?.channelId, { targetWpm: nextWpm }),
-    false,
+    immediate,
   );
   const sign = deltaWpm > 0 ? '+' : '−';
   pill.showToast(`${sign}${Math.abs(deltaWpm)} wpm`);
@@ -194,17 +165,19 @@ async function adjustTargetWpm(deltaWpm: number): Promise<void> {
   syncUiAndBadge();
 }
 
-async function setTargetWpmDirect(targetWpm: number): Promise<void> {
+async function setTargetWpmDirect(targetWpm: number, immediate = false): Promise<void> {
+  if (orphaned) return;
   const nextWpm = Math.max(80, Math.min(450, Math.round(targetWpm)));
   persistSettings(
     updateScopedPaceSettings(settings, videoMeta?.channelId, { targetWpm: nextWpm }),
-    false,
+    immediate,
   );
   runSingleTick(true);
   syncUiAndBadge();
 }
 
 async function setSilenceMode(mode: SilenceMode): Promise<void> {
+  if (orphaned) return;
   persistSettings(
     updateScopedPaceSettings(settings, videoMeta?.channelId, { silenceMode: mode }),
     true,
@@ -217,23 +190,6 @@ async function setSilenceMode(mode: SilenceMode): Promise<void> {
         ? 'Hold Speed'
         : `Skip Dead Air (${effective.silenceBoostSpeed.toFixed(2)}×)`;
   pill.showToast(`Long Pauses: ${label}`);
-  runSingleTick(true);
-  syncUiAndBadge();
-}
-
-async function toggleIgnoreCurrentChannel(): Promise<void> {
-  if (!videoMeta?.channelId) return;
-  const isOff = getChannelMode(settings, videoMeta.channelId) === 'off';
-  persistSettings(
-    setChannelControlMode(
-      settings,
-      videoMeta.channelId,
-      videoMeta.channelName || videoMeta.channelId,
-      isOff ? 'global' : 'off',
-    ),
-    true,
-  );
-  pill.showToast(isOff ? 'Channel resumed' : `Off for ${videoMeta.channelName || 'channel'}`);
   runSingleTick(true);
   syncUiAndBadge();
 }
@@ -259,22 +215,14 @@ function sendBadgeUpdate(text: string, active: boolean): void {
 }
 
 function syncUiAndBadge(): void {
+  if (orphaned) return;
   if (!activeVideoId) {
     sendBadgeUpdate('', false);
     return;
   }
 
   pill.ensureMounted();
-  pill.update(
-    buildPillStateFromSettings(
-      getEffectiveSettings(),
-      lastStatus,
-      lastSpeakerWpm,
-      lastAppliedRate,
-      videoMeta?.channelId ?? '',
-      videoMeta?.channelName ?? '',
-    ),
-  );
+  pill.update(buildPillStateFromSettings(getEffectiveSettings(), lastStatus, lastAppliedRate));
 
   if (!settings.showToolbarBadge) {
     sendBadgeUpdate('', false);
@@ -392,7 +340,7 @@ function runSingleTick(snapOnSeek = false): void {
 }
 
 function startTickLoop(): void {
-  if (tickIntervalId !== null) return;
+  if (orphaned || tickIntervalId !== null) return;
   lastTickWallMs = performance.now();
   tickIntervalId = window.setInterval(() => {
     const video = boundVideoEl;
@@ -413,6 +361,7 @@ function stopTickLoop(): void {
 }
 
 function bindVideoElement(): HTMLVideoElement | null {
+  if (orphaned) return null;
   const video = document.querySelector(
     '#movie_player video.html5-main-video',
   ) as HTMLVideoElement | null;
@@ -442,25 +391,26 @@ function detachVideoListeners(): void {
 }
 
 function onVideoPlay(): void {
+  if (orphaned) return;
   lastTickWallMs = performance.now();
   startTickLoop();
   runSingleTick(true);
 }
 
 function onVideoPause(): void {
+  if (orphaned) return;
   lastTickWallMs = performance.now();
   syncUiAndBadge();
 }
 
 function onVideoSeeked(): void {
-  if (!boundVideoEl) return;
+  if (orphaned || !boundVideoEl) return;
   runSingleTick(true);
 }
 
 function onVideoRateChange(): void {
   const video = boundVideoEl;
-  if (!video || !activeVideoId) return;
-  if (isInternalRateWrite) return;
+  if (orphaned || !video || !activeVideoId) return;
   if (
     !settings.enabled ||
     isAdShowing() ||
@@ -480,194 +430,11 @@ function onVideoRateChange(): void {
 }
 
 function onVideoLoadedMetadata(): void {
+  if (orphaned) return;
   const currentId = getWatchVideoId();
   if (currentId && currentId !== activeVideoId) {
     void initializeWatchVideo(currentId);
   }
-}
-
-function postToMainAndWait<T>(
-  requestType: string,
-  responseType: string,
-  payload: Record<string, unknown>,
-  timeoutMs = 2500,
-): Promise<T | null> {
-  return new Promise((resolve) => {
-    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    let settled = false;
-
-    const cleanup = (timer: number) => {
-      window.clearTimeout(timer);
-      window.removeEventListener('message', onMsg);
-    };
-
-    const timer = window.setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      window.removeEventListener('message', onMsg);
-      resolve(null);
-    }, timeoutMs);
-
-    function onMsg(event: MessageEvent): void {
-      if (event.source !== window || event.origin !== window.location.origin) return;
-      const data = event.data as { source?: string; type?: string; requestId?: string } | undefined;
-      if (
-        !data ||
-        data.source !== MAIN_SOURCE ||
-        data.type !== responseType ||
-        data.requestId !== requestId
-      ) {
-        return;
-      }
-      if (settled) return;
-      settled = true;
-      cleanup(timer);
-      resolve(data as T);
-    }
-
-    window.addEventListener('message', onMsg);
-    window.postMessage(
-      {
-        source: ISOLATED_SOURCE,
-        type: requestType,
-        requestId,
-        ...payload,
-      },
-      window.location.origin,
-    );
-  });
-}
-
-function toJson3Url(rawUrl: string): string {
-  const url = new URL(rawUrl, 'https://www.youtube.com');
-  url.searchParams.set('fmt', 'json3');
-  return url.toString();
-}
-
-function pickBestCaptionTrack(
-  tracks: CaptionTrackInfo[],
-  activeCaptionLang: string | null,
-): CaptionTrackInfo | null {
-  if (tracks.length === 0) return null;
-
-  const browserLang = (navigator.language || 'en').split('-')[0].toLowerCase();
-  const preferredLangs = Array.from(
-    new Set(
-      [activeCaptionLang, browserLang, 'en']
-        .filter((l): l is string => Boolean(l && l.trim()))
-        .map((l) => l.toLowerCase()),
-    ),
-  );
-
-  for (const lang of preferredLangs) {
-    const matching = tracks.filter((t) => t.languageCode.toLowerCase().startsWith(lang));
-    if (matching.length > 0) {
-      // Prefer auto-generated tracks for word-level timestamps (tOffsetMs)
-      const asr = matching.find((t) => t.kind === 'asr');
-      return asr ?? matching[0];
-    }
-  }
-
-  return tracks.find((t) => t.kind === 'asr') ?? tracks[0];
-}
-
-async function fetchJson3Payload(url: string): Promise<unknown | null> {
-  try {
-    const res = await fetch(toJson3Url(url), { credentials: 'include' });
-    if (!res.ok) return null;
-    const text = await res.text();
-    if (!text || !text.trim().startsWith('{')) return null;
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
-
-async function loadCaptionsWithFallback(
-  meta: MainWorldVideoMeta,
-  capturedPayload: unknown | null,
-): Promise<{ timeline: TranscriptTimeline | null }> {
-  if (meta.isLive) {
-    return { timeline: null };
-  }
-
-  const chosenTrack = pickBestCaptionTrack(meta.captionTracks, meta.activeCaptionLang);
-  if (!chosenTrack && !meta.signedTimedTextUrl && !capturedPayload) {
-    return { timeline: null };
-  }
-
-  let json3Payload = capturedPayload;
-
-  if (!json3Payload && meta.signedTimedTextUrl) {
-    json3Payload = await fetchJson3Payload(meta.signedTimedTextUrl);
-  }
-
-  if (!json3Payload && chosenTrack) {
-    json3Payload = await fetchJson3Payload(chosenTrack.baseUrl);
-  }
-
-  // Fallback: temporarily warm YouTube's caption module while hiding on-screen caption UI
-  if (!json3Payload && chosenTrack) {
-    const captionContainer = document.querySelector(
-      '#movie_player .ytp-caption-window-container',
-    ) as HTMLElement | null;
-    const prevDisplay = captionContainer?.style.display ?? '';
-    if (captionContainer) {
-      captionContainer.style.display = 'none';
-    }
-
-    try {
-      const warmed = await postToMainAndWait<{
-        signedTimedTextUrl: string | null;
-        capturedPayload: unknown | null;
-      }>(
-        'WARM_CAPTIONS',
-        'WARM_CAPTIONS_RESULT',
-        { expectedVideoId: meta.videoId, languageCode: chosenTrack.languageCode },
-        2600,
-      );
-
-      if (warmed?.capturedPayload) {
-        json3Payload = warmed.capturedPayload;
-      } else if (warmed?.signedTimedTextUrl) {
-        json3Payload = await fetchJson3Payload(warmed.signedTimedTextUrl);
-      }
-    } finally {
-      if (captionContainer) {
-        captionContainer.style.display = prevDisplay;
-      }
-    }
-  }
-
-  if (!json3Payload) {
-    return { timeline: null };
-  }
-
-  const parsed = parseJson3Transcript(json3Payload, {
-    videoId: meta.videoId,
-    languageCode: chosenTrack?.languageCode ?? 'en',
-    isAutoGenerated: chosenTrack?.kind === 'asr',
-  });
-
-  return { timeline: parsed.words.length > 0 ? parsed : null };
-}
-
-async function queryMetaWithRetries(videoId: string): Promise<{
-  meta: MainWorldVideoMeta | null;
-  capturedPayload: unknown | null;
-}> {
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const res = await postToMainAndWait<{
-      meta: MainWorldVideoMeta | null;
-      capturedPayload: unknown | null;
-    }>('QUERY_VIDEO_META', 'VIDEO_META_RESULT', { expectedVideoId: videoId }, 600);
-
-    if (res?.meta && res.meta.videoId === videoId) {
-      return res;
-    }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  return { meta: null, capturedPayload: null };
 }
 
 function resetVideoState(): void {
@@ -685,6 +452,7 @@ function resetVideoState(): void {
 }
 
 async function initializeWatchVideo(videoId: string): Promise<void> {
+  if (orphaned) return;
   const gen = ++loadGeneration;
   resetVideoState();
   activeVideoId = videoId;
@@ -693,8 +461,8 @@ async function initializeWatchVideo(videoId: string): Promise<void> {
   pill.ensureMounted();
   syncUiAndBadge();
 
-  const { meta, capturedPayload } = await queryMetaWithRetries(videoId);
-  if (gen !== loadGeneration || getWatchVideoId() !== videoId) return;
+  const { meta, capturedPayload } = await queryMetaWithRetries(videoId, lifecycleAbort.signal);
+  if (orphaned || gen !== loadGeneration || getWatchVideoId() !== videoId) return;
 
   videoMeta = meta;
   controller.setSettings(getEffectiveSettings());
@@ -702,8 +470,12 @@ async function initializeWatchVideo(videoId: string): Promise<void> {
   pill.ensureMounted();
 
   if (meta) {
-    const { timeline: parsedTimeline } = await loadCaptionsWithFallback(meta, capturedPayload);
-    if (gen !== loadGeneration || getWatchVideoId() !== videoId) return;
+    const { timeline: parsedTimeline } = await loadCaptionsWithFallback(
+      meta,
+      capturedPayload,
+      lifecycleAbort.signal,
+    );
+    if (orphaned || gen !== loadGeneration || getWatchVideoId() !== videoId) return;
 
     timeline = parsedTimeline;
     controller.setTimeline(parsedTimeline);
@@ -716,6 +488,7 @@ async function initializeWatchVideo(videoId: string): Promise<void> {
 }
 
 function handleNavigation(): void {
+  if (orphaned) return;
   const videoId = getWatchVideoId();
   if (!videoId) {
     loadGeneration += 1;
@@ -723,7 +496,7 @@ function handleNavigation(): void {
       writePlaybackRate(1.0);
     }
     resetVideoState();
-    pill.destroy();
+    pill.unmount();
     sendBadgeUpdate('', false);
     return;
   }
@@ -735,10 +508,6 @@ function handleNavigation(): void {
     pill.ensureMounted();
     syncUiAndBadge();
   }
-}
-
-function detectYouTubeTheme(): UiTheme {
-  return document.documentElement.hasAttribute('dark') ? 'dark' : 'light';
 }
 
 function buildTelemetry(): VideoTelemetry {
@@ -759,55 +528,68 @@ function buildTelemetry(): VideoTelemetry {
   };
 }
 
-function registerRuntimeListeners(): void {
-  chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResponse) => {
-    if (!message || typeof message.type !== 'string') return false;
+function handleRuntimeMessage(
+  message: RuntimeMessage,
+  _sender: chrome.runtime.MessageSender,
+  sendResponse: (response?: unknown) => void,
+): boolean {
+  if (orphaned || !message || typeof message.type !== 'string') return false;
 
-    if (message.type === 'TJ_GET_TELEMETRY') {
-      sendResponse({ telemetry: buildTelemetry(), settings });
-      return false;
-    }
+  if (message.type === 'TJ_GET_TELEMETRY') {
+    sendResponse({ telemetry: buildTelemetry(), settings });
+    return false;
+  }
 
-    if (message.type === 'TJ_CLEAR_MANUAL_OVERRIDE') {
-      manualOverride = false;
-      runSingleTick(true);
-      sendResponse({ telemetry: buildTelemetry() });
-      return false;
-    }
+  if (message.type === 'TJ_CLEAR_MANUAL_OVERRIDE') {
+    manualOverride = false;
+    runSingleTick(true);
+    sendResponse({ telemetry: buildTelemetry() });
+    return false;
+  }
 
-    if (message.type === 'TJ_TOGGLE_CHANNEL_IGNORE') {
-      void (async () => {
-        await toggleIgnoreCurrentChannel();
-        sendResponse({ telemetry: buildTelemetry(), settings });
-      })();
-      return true;
-    }
-
-    if (message.type === 'TJ_COMMAND') {
-      if (!activeVideoId) return false;
+  if (message.type === 'TJ_COMMAND') {
+    if (activeVideoId && !isEditableEventTarget(document.activeElement)) {
       if (message.command === 'toggle-enabled') {
         void toggleEnabledOrResume();
       } else if (message.command === 'increase-wpm') {
-        void adjustTargetWpm(10);
+        void adjustTargetWpm(10, true);
       } else if (message.command === 'decrease-wpm') {
-        void adjustTargetWpm(-10);
+        void adjustTargetWpm(-10, true);
       }
-      return false;
     }
-
+    sendResponse({ ok: true });
     return false;
-  });
+  }
+
+  return false;
+}
+
+function registerRuntimeListeners(): void {
+  const { signal } = lifecycleAbort;
+
+  chrome.runtime.onMessage.addListener(handleRuntimeMessage);
 
   unsubscribeSettings = onSettingsChanged((merged) => {
     if (!isContextValid()) {
       teardownOrphanedScript();
       return;
     }
+    if (settingsWriter.hasPending() || settingsWriter.matchesLastWritten(merged)) {
+      return;
+    }
+    const wasEnabled = settings.enabled;
+    settingsWriter.syncObserved(merged);
     settings = merged;
     controller.setSettings(getEffectiveSettings());
-    if (!settings.enabled && boundVideoEl && !isAdShowing() && !manualOverride) {
-      writePlaybackRate(1.0);
-      lastAppliedRate = 1.0;
+
+    if (!merged.enabled) {
+      if (wasEnabled || manualOverride) {
+        manualOverride = false;
+        if (boundVideoEl && !isAdShowing()) {
+          writePlaybackRate(1.0);
+        }
+      }
+      lastAppliedRate = boundVideoEl ? boundVideoEl.playbackRate : 1.0;
       lastStatus = 'disabled';
     } else if (activeVideoId) {
       runSingleTick(true);
@@ -815,47 +597,69 @@ function registerRuntimeListeners(): void {
     syncUiAndBadge();
   });
 
-  window.addEventListener('pagehide', () => {
-    void settingsWriter.flush();
-  });
+  window.addEventListener(
+    'pagehide',
+    () => {
+      void settingsWriter.flush();
+    },
+    { signal },
+  );
 
-  window.addEventListener('message', (event: MessageEvent) => {
-    if (event.source !== window || event.origin !== window.location.origin) return;
-    const data = event.data as
-      { source?: string; type?: string; videoId?: string; payload?: unknown } | undefined;
-    if (!data || data.source !== MAIN_SOURCE || data.type !== 'TIMEDTEXT_CAPTURED') return;
-    if (!activeVideoId || data.videoId !== activeVideoId || !data.payload) return;
-    if (timeline && timeline.words.length > 0) return;
+  window.addEventListener(
+    'message',
+    (event: MessageEvent) => {
+      if (orphaned || event.source !== window || event.origin !== window.location.origin) return;
+      const data = event.data as
+        { source?: string; type?: string; videoId?: string; payload?: unknown } | undefined;
+      if (!data || data.source !== MAIN_SOURCE || data.type !== 'TIMEDTEXT_CAPTURED') return;
+      if (!activeVideoId || data.videoId !== activeVideoId || !data.payload) return;
+      if (timeline && timeline.words.length > 0) return;
 
-    const parsed = parseJson3Transcript(data.payload, {
-      videoId: activeVideoId,
-      languageCode: videoMeta?.activeCaptionLang ?? 'en',
-    });
-    if (parsed.words.length > 0) {
-      timeline = parsed;
-      controller.setTimeline(parsed);
-      runSingleTick(true);
-    }
-  });
+      const parsed = parseJson3Transcript(data.payload, {
+        videoId: activeVideoId,
+        languageCode: videoMeta?.activeCaptionLang ?? 'en',
+      });
+      if (parsed.words.length > 0) {
+        timeline = parsed;
+        controller.setTimeline(parsed);
+        runSingleTick(true);
+      }
+    },
+    { signal },
+  );
 
-  document.addEventListener('yt-navigate-start', () => {
-    loadGeneration += 1;
-    resetVideoState();
-  });
+  document.addEventListener(
+    'yt-navigate-start',
+    () => {
+      if (orphaned) return;
+      loadGeneration += 1;
+      resetVideoState();
+    },
+    { signal },
+  );
 
-  document.addEventListener('yt-navigate-finish', () => {
-    handleNavigation();
-  });
+  document.addEventListener(
+    'yt-navigate-finish',
+    () => {
+      handleNavigation();
+    },
+    { signal },
+  );
 
-  document.addEventListener('yt-page-data-updated', () => {
-    handleNavigation();
-  });
+  document.addEventListener(
+    'yt-page-data-updated',
+    () => {
+      handleNavigation();
+    },
+    { signal },
+  );
 }
 
 async function bootstrap(): Promise<void> {
   if (!isContextValid()) return;
   try {
     settings = await loadSettings();
+    settingsWriter.syncObserved(settings);
     controller.setSettings(getEffectiveSettings());
   } catch {
     settings = { ...DEFAULT_SETTINGS };

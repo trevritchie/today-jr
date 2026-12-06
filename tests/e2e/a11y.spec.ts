@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, expect, test } from '@playwright/test';
+import { chromium, expect, Page, test } from '@playwright/test';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(__dirname, '../..', 'dist');
@@ -31,48 +31,96 @@ async function launchExtensionForA11y() {
   return { context, userDataDir, extensionId };
 }
 
-test('popup (dark & light) and welcome page pass WCAG 2.2 AA axe-core checks', async () => {
+async function runAxeAudit(page: Page, label: string): Promise<void> {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(results.violations, `${label}: ${JSON.stringify(results.violations, null, 2)}`).toEqual(
+    [],
+  );
+}
+
+async function revealPopupLiveStates(
+  page: Page,
+  tone: 'active' | 'boost' | 'manual',
+): Promise<void> {
+  await page.evaluate((nextTone) => {
+    const show = (id: string, visible: boolean) => {
+      const el = document.getElementById(id);
+      if (el) el.hidden = !visible;
+    };
+
+    show('channelScopeBanner', true);
+    show('noVideoView', false);
+    show('liveVideoView', true);
+    show('boostSpeedRow', true);
+    show('resetOptimalWpmBtn', true);
+    show('optimalBadgeNote', false);
+    show('activeChannelName', true);
+    show('channelModeControl', true);
+    show('manualOverrideBar', nextTone === 'manual');
+
+    const statusBadge = document.getElementById('statusBadge');
+    if (statusBadge) {
+      statusBadge.dataset.tone = nextTone;
+      statusBadge.textContent =
+        nextTone === 'boost' ? 'Skipping Air' : nextTone === 'manual' ? 'Manual' : 'Speaking';
+    }
+    const channelScopeLabel = document.getElementById('channelScopeLabel');
+    if (channelScopeLabel) {
+      channelScopeLabel.textContent = 'Editing MKBHD';
+    }
+  }, tone);
+}
+
+test('popup (dark & light, idle & live) and welcome page (dark & light) pass WCAG 2.2 AA', async () => {
   const { context, userDataDir, extensionId } = await launchExtensionForA11y();
   try {
     const popupPage = await context.newPage();
+
+    // 1. Popup Dark Mode (idle + live states)
+    await popupPage.emulateMedia({ colorScheme: 'dark' });
     await popupPage.goto(`chrome-extension://${extensionId}/popup/popup.html`, {
       waitUntil: 'domcontentloaded',
     });
     await popupPage.waitForTimeout(150);
+    await popupPage.evaluate(() => {
+      document.documentElement.dataset.theme = 'dark';
+    });
+    await runAxeAudit(popupPage, 'popup dark idle');
 
-    // Dark mode check
-    const darkPopupResults = await new AxeBuilder({ page: popupPage })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    const darkViolations = darkPopupResults.violations.filter(
-      (v) => v.impact === 'serious' || v.impact === 'critical',
-    );
-    expect(darkViolations, JSON.stringify(darkViolations, null, 2)).toEqual([]);
+    for (const tone of ['active', 'boost', 'manual'] as const) {
+      await revealPopupLiveStates(popupPage, tone);
+      await runAxeAudit(popupPage, `popup dark live (${tone})`);
+    }
 
-    // Light mode check
+    // 2. Popup Light Mode (idle + live states)
+    await popupPage.emulateMedia({ colorScheme: 'light' });
+    await popupPage.goto(`chrome-extension://${extensionId}/popup/popup.html`, {
+      waitUntil: 'domcontentloaded',
+    });
+    await popupPage.waitForTimeout(150);
     await popupPage.evaluate(() => {
       document.documentElement.dataset.theme = 'light';
     });
-    const lightPopupResults = await new AxeBuilder({ page: popupPage })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    const lightViolations = lightPopupResults.violations.filter(
-      (v) => v.impact === 'serious' || v.impact === 'critical',
-    );
-    expect(lightViolations, JSON.stringify(lightViolations, null, 2)).toEqual([]);
+    await runAxeAudit(popupPage, 'popup light idle');
 
-    // Welcome page check
+    for (const tone of ['active', 'boost', 'manual'] as const) {
+      await revealPopupLiveStates(popupPage, tone);
+      await runAxeAudit(popupPage, `popup light live (${tone})`);
+    }
+
+    // 3. Welcome Page Dark & Light Modes
     const welcomePage = await context.newPage();
+    await welcomePage.emulateMedia({ colorScheme: 'dark' });
     await welcomePage.goto(`chrome-extension://${extensionId}/welcome/welcome.html`, {
       waitUntil: 'domcontentloaded',
     });
-    const welcomeResults = await new AxeBuilder({ page: welcomePage })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    const welcomeViolations = welcomeResults.violations.filter(
-      (v) => v.impact === 'serious' || v.impact === 'critical',
-    );
-    expect(welcomeViolations, JSON.stringify(welcomeViolations, null, 2)).toEqual([]);
+    await runAxeAudit(welcomePage, 'welcome dark');
+
+    await welcomePage.emulateMedia({ colorScheme: 'light' });
+    await welcomePage.waitForTimeout(100);
+    await runAxeAudit(welcomePage, 'welcome light');
   } finally {
     await context.close();
     rmSync(userDataDir, { recursive: true, force: true });

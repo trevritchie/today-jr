@@ -3,9 +3,9 @@ import { OPTIMAL_LEARNING_WPM } from '../src/core/types';
 import {
   describeSilenceMode,
   isOptimalLearningWpm,
-  OPTIMAL_WPM_FRAC,
   PACE_PRESETS,
   resolveDualSpeedBounds,
+  resolveDualThumbZIndices,
   sliderFillPercent,
 } from '../src/core/ui-helpers';
 
@@ -63,11 +63,16 @@ describe('describeSilenceMode', () => {
 });
 
 describe('optimal learning WPM helpers', () => {
+  it('keeps colliding dual-range thumbs accessible in z-order', () => {
+    expect(resolveDualThumbZIndices(0.5, 2.5)).toEqual({ minZ: '3', maxZ: '3' });
+    expect(resolveDualThumbZIndices(2.0, 2.0)).toEqual({ minZ: '4', maxZ: '2' });
+    expect(resolveDualThumbZIndices(1.0, 1.0)).toEqual({ minZ: '2', maxZ: '4' });
+  });
+
   it('uses 190 WPM as the learning research sweet spot and defines clear presets', () => {
     expect(OPTIMAL_LEARNING_WPM).toBe(190);
     expect(isOptimalLearningWpm(190)).toBe(true);
     expect(isOptimalLearningWpm(200)).toBe(false);
-    expect(OPTIMAL_WPM_FRAC).toBeCloseTo(90 / 260, 4);
     expect(PACE_PRESETS.map((p) => ({ wpm: p.wpm, label: p.label }))).toEqual([
       { wpm: 155, label: 'Relaxed' },
       { wpm: 190, label: 'Optimal' },

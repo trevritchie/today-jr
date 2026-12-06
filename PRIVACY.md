@@ -1,6 +1,6 @@
 # Privacy Policy - Today Jr! - YouTube WPM Speed Control
 
-**Effective Date:** December 5, 2026
+**Effective Date:** December 6, 2026
 
 Today Jr! - YouTube WPM Speed Control ("Today Jr!") is committed to protecting your privacy. The extension is built to run **100% locally inside your browser** with zero tracking and zero external servers.
 
@@ -17,7 +17,7 @@ Today Jr! **does not** collect, log, store remotely, sell, or share:
 
 Today Jr! stores only your extension preferences:
 
-- **Global settings** (enabled state, target WPM, min/max speed bounds, Long Pauses mode, Skip Speed, music bypass, and toolbar badge toggle) are saved using `chrome.storage.sync`. If browser sync is enabled in your Chrome/Brave/Edge profile, your browser vendor syncs those preferences across your signed-in devices.
+- **Global settings** (enabled state, target WPM, min/max speed bounds, Long Pauses mode, Skip Speed, music bypass, and extension icon speed badge) are saved using `chrome.storage.sync`. If browser sync is enabled in your Chrome/Brave/Edge profile, your browser vendor syncs those preferences across your signed-in devices.
 - **Per-channel rules** (`This Channel` custom settings and `Off` channels) are saved locally on your device using `chrome.storage.local`.
 
 ## 3. Website Content Access (YouTube Only)

@@ -19,13 +19,13 @@ function readPngDimensions(filePath: string): { width: number; height: number } 
   };
 }
 
-function listTsFiles(dir: string): string[] {
+function listSourceFiles(dir: string): string[] {
   const results: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = resolve(dir, entry.name);
     if (entry.isDirectory()) {
-      results.push(...listTsFiles(full));
-    } else if (entry.name.endsWith('.ts')) {
+      results.push(...listSourceFiles(full));
+    } else if (/\.(ts|css|html|mjs|js)$/.test(entry.name)) {
       results.push(full);
     }
   }
@@ -58,6 +58,9 @@ describe('MV3 build and Chrome Extension rules', () => {
       'increase-wpm',
       'decrease-wpm',
     ]);
+    expect(manifest.commands['toggle-enabled'].suggested_key.default).toBe('Alt+Shift+J');
+    expect(manifest.commands['increase-wpm'].suggested_key.default).toBe('Alt+Shift+Up');
+    expect(manifest.commands['decrease-wpm'].suggested_key.default).toBe('Alt+Shift+Down');
 
     // Verify all icons exist with exact PNG dimensions
     for (const [sizeStr, relPath] of Object.entries<string>(manifest.icons)) {
@@ -95,12 +98,25 @@ describe('MV3 build and Chrome Extension rules', () => {
   });
 
   it('uses async/await cleanly with zero .then() chains on chrome.* calls in src/', () => {
-    const tsFiles = listTsFiles(resolve(ROOT, 'src'));
+    const tsFiles = listSourceFiles(resolve(ROOT, 'src')).filter((f) => f.endsWith('.ts'));
     expect(tsFiles.length).toBeGreaterThan(0);
 
     for (const file of tsFiles) {
       const src = readFileSync(file, 'utf8');
       expect(/chrome\.[\w.]+\([^)]*\)\s*\.then\s*\(/.test(src)).toBe(false);
+    }
+  });
+
+  it('keeps every source and script file strictly under 1,000 lines', () => {
+    const allFiles = [
+      ...listSourceFiles(resolve(ROOT, 'src')),
+      ...listSourceFiles(resolve(ROOT, 'scripts')),
+    ];
+    expect(allFiles.length).toBeGreaterThan(0);
+
+    for (const file of allFiles) {
+      const lineCount = readFileSync(file, 'utf8').split('\n').length;
+      expect(lineCount, `${file} has ${lineCount} lines`).toBeLessThan(1000);
     }
   });
 });

@@ -5,8 +5,6 @@ export const SPEED_AXIS_MAX = 4.0;
 export const MIN_SPEED_LIMIT = 2.0;
 export const MAX_SPEED_FLOOR = 1.0;
 
-export const OPTIMAL_WPM_FRAC = (OPTIMAL_LEARNING_WPM - 100) / (360 - 100);
-
 export const PACE_PRESETS = [
   {
     wpm: 155,
@@ -77,6 +75,22 @@ export function resolveDualSpeedBounds(
     minPct: sliderFillPercent(minSpeed, SPEED_AXIS_MIN, SPEED_AXIS_MAX),
     maxPct: sliderFillPercent(maxSpeed, SPEED_AXIS_MIN, SPEED_AXIS_MAX),
   };
+}
+
+/**
+ * Computes stacking order for overlapping dual-range slider inputs so the movable thumb stays on top.
+ */
+export function resolveDualThumbZIndices(
+  minSpeed: number,
+  maxSpeed: number,
+): { minZ: string; maxZ: string } {
+  if (minSpeed >= maxSpeed - 0.05) {
+    if (minSpeed >= MIN_SPEED_LIMIT) {
+      return { minZ: '4', maxZ: '2' };
+    }
+    return { minZ: '2', maxZ: '4' };
+  }
+  return { minZ: '3', maxZ: '3' };
 }
 
 /**

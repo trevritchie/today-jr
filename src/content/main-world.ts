@@ -110,16 +110,21 @@ function installNetworkHooks(): void {
 
       try {
         if (reqUrl && TIMEDTEXT_PATH_RE.test(reqUrl)) {
-          let payload: unknown | null = null;
           const ct = response.headers.get('content-type') ?? '';
           if (reqUrl.includes('fmt=json3') || ct.includes('application/json')) {
             const cloned = response.clone();
-            const text = await cloned.text();
-            if (text.trim().startsWith('{')) {
-              payload = JSON.parse(text);
-            }
+            void (async () => {
+              try {
+                const text = await cloned.text();
+                const payload = text.trim().startsWith('{') ? JSON.parse(text) : null;
+                recordTimedText(reqUrl, payload);
+              } catch {
+                recordTimedText(reqUrl, null);
+              }
+            })();
+          } else {
+            recordTimedText(reqUrl, null);
           }
-          recordTimedText(reqUrl, payload);
         }
       } catch {
         // Never interfere with YouTube's own network response handling
@@ -143,6 +148,8 @@ function installNetworkHooks(): void {
     const urlStr = typeof url === 'string' ? url : url.toString();
     if (TIMEDTEXT_PATH_RE.test(urlStr)) {
       xhrUrls.set(this, urlStr);
+    } else {
+      xhrUrls.delete(this);
     }
     return origOpen.call(this, method, url, asyncFlag ?? true, username ?? null, password ?? null);
   };
@@ -152,17 +159,21 @@ function installNetworkHooks(): void {
   ): void {
     const timedTextUrl = xhrUrls.get(this);
     if (timedTextUrl) {
-      this.addEventListener('load', () => {
-        try {
-          let payload: unknown | null = null;
-          if (typeof this.responseText === 'string' && this.responseText.trim().startsWith('{')) {
-            payload = JSON.parse(this.responseText);
+      this.addEventListener(
+        'load',
+        () => {
+          try {
+            let payload: unknown | null = null;
+            if (typeof this.responseText === 'string' && this.responseText.trim().startsWith('{')) {
+              payload = JSON.parse(this.responseText);
+            }
+            recordTimedText(timedTextUrl, payload);
+          } catch {
+            recordTimedText(timedTextUrl, null);
           }
-          recordTimedText(timedTextUrl, payload);
-        } catch {
-          recordTimedText(timedTextUrl, null);
-        }
-      });
+        },
+        { once: true },
+      );
     }
     return origSend.call(this, body);
   };
@@ -348,7 +359,20 @@ function initMainWorld(): void {
       return;
     }
 
-    if (data.type === 'WARM_CAPTIONS' && data.expectedVideoId && data.languageCode) {
+    if (data.type === 'WARM_CAPTIONS') {
+      if (!data.expectedVideoId || !data.languageCode) {
+        window.postMessage(
+          {
+            source: MAIN_SOURCE,
+            type: 'WARM_CAPTIONS_RESULT',
+            requestId: data.requestId,
+            signedTimedTextUrl: null,
+            capturedPayload: null,
+          },
+          window.location.origin,
+        );
+        return;
+      }
       void (async () => {
         const result = await warmCaptionsForVideo(
           data.expectedVideoId as string,

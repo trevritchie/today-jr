@@ -1,6 +1,6 @@
 # Chrome Web Store & Microsoft Edge Add-ons Submission Guide
 
-> Last Updated: 2026-12-05
+> Last Updated: 2026-12-06
 
 ## 1. Store Listing Fields
 
@@ -25,7 +25,7 @@ Key features:
 - Per-channel Channel Controls: set Global pace, customize This Channel, or turn Today Jr! Off for specific creators
 - Compact YouTube player-bar pill: click for quick controls, scroll wheel for +/-5 wpm, or middle-click to toggle On/Off (even in fullscreen)
 - Respects Music & Ads: plays music videos and musical interludes at 1.0x, ignores ads, and yields to YouTube's hold-for-2x gesture and manual speed overrides
-- Matches YouTube Dark & Light mode automatically and supports customizable browser keyboard shortcuts (Alt+J, Alt+Up, Alt+Down)
+- Matches YouTube Dark & Light mode automatically and supports customizable browser keyboard shortcuts (Alt+Shift+J, Alt+Shift+Up, Alt+Shift+Down)
 
 How to use it:
 
@@ -96,9 +96,9 @@ Automatically adjusts YouTube playback speed to keep speech at the user's chosen
 
 ## 4. Microsoft Edge Add-ons Submission Notes
 
-Microsoft Edge Add-ons accepts the exact same MV3 package (`today-jr-v1.0.0.zip`) and the same `1280x800` screenshots / `440x280` & `1400x560` promotional tiles:
+Microsoft Edge Add-ons accepts the exact same MV3 package (`today-jr-v1.0.1.zip`) and the same `1280x800` screenshots / `440x280` & `1400x560` promotional tiles:
 
 1. Sign in to **Microsoft Partner Center** -> **Edge Add-ons** -> **New extension**.
-2. Upload `today-jr-v1.0.0.zip`.
+2. Upload `today-jr-v1.0.1.zip`.
 3. Reuse the Name, Short Description, Detailed Description, Category (**Productivity**), Homepage URL, Privacy Policy URL, and Support URL above.
-4. In **Notes for certification**, note: _"All caption parsing and playback speed calculations run 100% locally on https://www.youtube.com/_ watch pages with zero external servers or telemetry."*
+4. In **Notes for certification**, note: _"All caption parsing and playback speed calculations run 100% locally on `https://www.youtube.com/*` watch pages with zero external servers or telemetry."_

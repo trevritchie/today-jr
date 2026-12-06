@@ -58,7 +58,7 @@ async function launchExtensionContext(): Promise<{
   return { context, userDataDir, extensionId };
 }
 
-test('loads unpacked MV3 extension, adapts YouTube speed, handles wheel & channel off', async () => {
+test('loads unpacked MV3 extension, adapts speed, preserves SPA pill dismissal, and resets manual override', async () => {
   const { context, userDataDir, extensionId } = await launchExtensionContext();
   try {
     // 1. Verify onboarding welcome page opens on fresh install
@@ -117,7 +117,66 @@ test('loads unpacked MV3 extension, adapts YouTube speed, handles wheel & channe
       )
       .toBe('+5 wpm');
 
-    // 5. Open popup, verify live telemetry & turn channel Off -> video returns to 1.0x
+    // 5. Open popover, navigate SPA away -> Home -> back -> verify single-click open & Escape work
+    await watchPage.evaluate(() => {
+      const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+      (sr?.querySelector('.tj-pill') as HTMLElement | null)?.click();
+    });
+    await expect
+      .poll(() =>
+        watchPage.evaluate(
+          () =>
+            document
+              .getElementById('today-jr-player-pill')
+              ?.shadowRoot?.querySelector('.tj-popover')
+              ?.getAttribute('data-open') ?? '',
+        ),
+      )
+      .toBe('true');
+
+    await watchPage.evaluate(() => {
+      history.pushState({}, '', '/');
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    });
+    await expect(pillHost).toHaveCount(0, { timeout: 5000 });
+
+    await watchPage.evaluate(() => {
+      history.pushState({}, '', '/watch?v=TEST_VID_001');
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    });
+    await expect(pillHost).toBeVisible({ timeout: 5000 });
+
+    // Single click must reopen popover immediately and Escape must close it
+    await watchPage.evaluate(() => {
+      const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+      (sr?.querySelector('.tj-pill') as HTMLElement | null)?.click();
+    });
+    await expect
+      .poll(() =>
+        watchPage.evaluate(
+          () =>
+            document
+              .getElementById('today-jr-player-pill')
+              ?.shadowRoot?.querySelector('.tj-popover')
+              ?.getAttribute('data-open') ?? '',
+        ),
+      )
+      .toBe('true');
+
+    await watchPage.keyboard.press('Escape');
+    await expect
+      .poll(() =>
+        watchPage.evaluate(
+          () =>
+            document
+              .getElementById('today-jr-player-pill')
+              ?.shadowRoot?.querySelector('.tj-popover')
+              ?.getAttribute('data-open') ?? '',
+        ),
+      )
+      .toBe('false');
+
+    // 6. Open popup, verify registered commands & updated WPM, then test channel Off
     const popupPage = await context.newPage();
     const popupErrors: string[] = [];
     popupPage.on('pageerror', (err) => popupErrors.push(err.message));
@@ -127,8 +186,14 @@ test('loads unpacked MV3 extension, adapts YouTube speed, handles wheel & channe
 
     await expect(popupPage.locator('#targetWpmNumber')).toHaveText('195', { timeout: 5000 });
 
-    // Trigger Channel Controls Off using chrome.storage directly via popup UI once active tab resolves,
-    // or verify Channel Controls UI + Off mode resets speed via storage.
+    const commandShortcuts = await popupPage.evaluate(async () => {
+      const cmds = await chrome.commands.getAll();
+      return Object.fromEntries(cmds.map((c) => [c.name, c.shortcut]));
+    });
+    expect(commandShortcuts['toggle-enabled']).toBe('Alt+Shift+J');
+    expect(commandShortcuts['increase-wpm']).toMatch(/^Alt\+Shift\+Up/);
+    expect(commandShortcuts['decrease-wpm']).toMatch(/^Alt\+Shift\+Down/);
+
     await popupPage.evaluate(async () => {
       const localObj = await chrome.storage.local.get('todayJrChannelRules');
       const existing = (localObj.todayJrChannelRules as Record<string, unknown>) || {};
@@ -138,6 +203,67 @@ test('loads unpacked MV3 extension, adapts YouTube speed, handles wheel & channe
           schemaVersion: 2,
           ignoredChannels: [{ id: 'UC_E2E_CHANNEL', name: 'E2E Professor', updatedAt: Date.now() }],
         },
+      });
+    });
+
+    await expect
+      .poll(
+        async () =>
+          watchPage.evaluate(() => {
+            const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+            return v ? v.playbackRate : 0;
+          }),
+        { timeout: 5000 },
+      )
+      .toBeCloseTo(1.0, 2);
+
+    // 7. Restore channel to global, trigger manual override (1.75x), then turn Today Jr! Off -> 1.0x
+    await popupPage.evaluate(async () => {
+      await chrome.storage.local.set({
+        todayJrChannelRules: {
+          schemaVersion: 2,
+          ignoredChannels: [],
+          channelOverrides: [],
+        },
+      });
+    });
+
+    await expect
+      .poll(
+        async () =>
+          watchPage.evaluate(() => {
+            const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+            return v ? v.playbackRate : 1.0;
+          }),
+        { timeout: 5000 },
+      )
+      .toBeGreaterThan(1.15);
+
+    await watchPage.evaluate(() => {
+      const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+      if (v) {
+        v.playbackRate = 1.75;
+        v.dispatchEvent(new Event('ratechange'));
+      }
+    });
+
+    await expect
+      .poll(() =>
+        watchPage.evaluate(
+          () =>
+            document
+              .getElementById('today-jr-player-pill')
+              ?.shadowRoot?.querySelector('.tj-pill')
+              ?.getAttribute('data-state') ?? '',
+        ),
+      )
+      .toBe('manual');
+
+    await popupPage.evaluate(async () => {
+      const syncObj = await chrome.storage.sync.get('todayJrSettings');
+      const current = (syncObj.todayJrSettings as Record<string, unknown>) || {};
+      await chrome.storage.sync.set({
+        todayJrSettings: { ...current, enabled: false },
       });
     });
 

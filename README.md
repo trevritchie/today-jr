@@ -23,7 +23,7 @@
     - **Skip Dead Air** (configurable **Skip Speed**, `2.20x` default) with **Lookahead Pre-Braking** so playback slows back down _before_ the next spoken syllable arrives.
     - **Hold Speed**
 - **Channel Controls (Dark Reader-style):** Set **Global**, customize **This Channel**, or turn Today Jr! **Off** for specific creators.
-- **Dual Controls & Theme Sync:** Compact speed/WPM pill inside YouTube's player bar (`click` for frosted quick-controls menu, `wheel` for `+/-5 wpm`, `middle-click` On/Off), YouTube-native Dark & Light theme sync in the toolbar popup, remappable shortcuts via Chrome's `commands` API (`Alt+J`, `Alt+Up`, `Alt+Down`), and a first-run welcome page.
+- **Dual Controls & Theme Sync:** Compact speed/WPM pill inside YouTube's player bar (`click` for frosted quick-controls menu, `wheel` for `+/-5 wpm`, `middle-click` On/Off), YouTube-native Dark & Light theme sync in the toolbar popup, remappable shortcuts via Chrome's `commands` API (`Alt+Shift+J`, `Alt+Shift+Up`, `Alt+Shift+Down`), and a first-run welcome page.
 - **Thoughtful Safeguards:** Automatically bypasses ads, YouTube `"Music"` videos, `[Music]` caption cues, and yields immediately when you use YouTube's native hold-for-`2x` gesture or manual speed menu.
 
 ---

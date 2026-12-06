@@ -10,14 +10,13 @@ function isTodayJrCommand(value: string): value is TodayJrCommand {
   return value === 'toggle-enabled' || value === 'increase-wpm' || value === 'decrease-wpm';
 }
 
-try {
-  chrome.runtime.setUninstallURL(UNINSTALL_URL);
-} catch {
-  // Ignore if unsupported in test environment
-}
-
 chrome.runtime.onInstalled.addListener(async (details) => {
   try {
+    try {
+      await chrome.runtime.setUninstallURL(UNINSTALL_URL);
+    } catch {
+      // Ignore if unsupported in test environment
+    }
     await chrome.action.setBadgeBackgroundColor({ color: YT_RED_BADGE });
     await chrome.action.setBadgeTextColor({ color: YT_BADGE_TEXT });
     await migrateIfNeeded();

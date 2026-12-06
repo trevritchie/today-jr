@@ -158,7 +158,6 @@ export type RuntimeMessage =
   | { type: 'TJ_UPDATE_BADGE'; text: string; active: boolean }
   | { type: 'TJ_GET_TELEMETRY' }
   | { type: 'TJ_CLEAR_MANUAL_OVERRIDE' }
-  | { type: 'TJ_TOGGLE_CHANNEL_IGNORE' }
   | { type: 'TJ_COMMAND'; command: TodayJrCommand };
 
 export function clamp(value: number, min: number, max: number): number {

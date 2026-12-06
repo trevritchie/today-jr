@@ -1,0 +1,348 @@
+import { OPTIMAL_LEARNING_WPM, SilenceMode } from '../core/types';
+import { PACE_PRESETS, sliderFillPercent } from '../core/ui-helpers';
+import { PILL_STYLES } from './player-pill-styles';
+
+export interface PillCallbacks {
+  onToggleEnabled: () => void;
+  onAdjustWpm: (deltaWpm: number, immediate?: boolean) => void;
+  onSetTargetWpm: (targetWpm: number, immediate?: boolean) => void;
+  onSelectSilenceMode: (mode: SilenceMode) => void;
+}
+
+export interface PlayerPillRefs {
+  host: HTMLDivElement;
+  pillBtn: HTMLButtonElement;
+  rateSpan: HTMLSpanElement;
+  wpmSpan: HTMLSpanElement;
+  toastEl: HTMLDivElement;
+  popoverEl: HTMLDivElement;
+  controlsBody: HTMLDivElement;
+  popWpmEl: HTMLSpanElement;
+  popRange: HTMLInputElement;
+  popResetBtn: HTMLButtonElement;
+  popPresetButtons: Map<number, HTMLButtonElement>;
+  modeButtons: Map<SilenceMode, HTMLButtonElement>;
+  powerBarBtn: HTMLButtonElement;
+  powerTitleEl: HTMLSpanElement;
+  powerLabelEl: HTMLSpanElement;
+}
+
+function buildFrostedPopover(
+  callbacks: PillCallbacks,
+  onShowToast: (text: string) => void,
+): Omit<PlayerPillRefs, 'host' | 'pillBtn' | 'rateSpan' | 'wpmSpan' | 'toastEl'> {
+  const popoverEl = document.createElement('div');
+  popoverEl.className = 'tj-popover';
+  popoverEl.setAttribute('role', 'dialog');
+  popoverEl.setAttribute('aria-label', 'Today Jr! quick controls');
+  popoverEl.dataset.open = 'false';
+
+  // Isolate popover interactions from YouTube's player hotkeys, click-to-pause, and scrubber hover
+  for (const evtName of [
+    'click',
+    'mousedown',
+    'pointerdown',
+    'mousemove',
+    'pointermove',
+    'mouseover',
+    'mouseenter',
+  ] as const) {
+    popoverEl.addEventListener(evtName, (e) => e.stopPropagation());
+  }
+  for (const keyEvtName of ['keydown', 'keyup'] as const) {
+    popoverEl.addEventListener(keyEvtName, (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') {
+        e.stopPropagation();
+      }
+    });
+  }
+
+  const controlsBody = document.createElement('div');
+  controlsBody.className = 'tj-controls-body';
+
+  // 1. Long Pauses section
+  const deadAirSection = document.createElement('div');
+  deadAirSection.className = 'tj-pop-section';
+
+  const deadAirTitle = document.createElement('span');
+  deadAirTitle.className = 'tj-pop-section-title';
+  deadAirTitle.textContent = 'Long Pauses';
+
+  const seg = document.createElement('div');
+  seg.className = 'tj-seg';
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', 'Long Pauses behavior');
+
+  const modes: Array<{ mode: SilenceMode; label: string }> = [
+    { mode: 'natural', label: 'Natural 1×' },
+    { mode: 'boost', label: 'Skip Dead Air' },
+    { mode: 'hold', label: 'Hold Speed' },
+  ];
+  const modeButtons = new Map<SilenceMode, HTMLButtonElement>();
+  for (const item of modes) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tj-seg-btn';
+    btn.textContent = item.label;
+    btn.setAttribute('aria-pressed', 'false');
+    btn.addEventListener('click', () => {
+      callbacks.onSelectSilenceMode(item.mode);
+    });
+    modeButtons.set(item.mode, btn);
+    seg.appendChild(btn);
+  }
+  deadAirSection.append(deadAirTitle, seg);
+
+  // 2. Target Pace section
+  const paceSection = document.createElement('div');
+  paceSection.className = 'tj-pop-section tj-pop-section-divider';
+
+  const paceHeader = document.createElement('div');
+  paceHeader.className = 'tj-pop-section-header';
+
+  const paceTitle = document.createElement('span');
+  paceTitle.className = 'tj-pop-section-title';
+  paceTitle.textContent = 'Target Pace';
+
+  const popResetBtn = document.createElement('button');
+  popResetBtn.type = 'button';
+  popResetBtn.className = 'tj-reset-btn';
+  popResetBtn.textContent = '↺ 190 · Sweet Spot';
+  popResetBtn.title = 'Reset to 190 WPM - research-backed pace for focus and retention';
+  popResetBtn.hidden = true;
+  popResetBtn.addEventListener('click', () => {
+    callbacks.onSetTargetWpm(OPTIMAL_LEARNING_WPM, true);
+    onShowToast(`${OPTIMAL_LEARNING_WPM} wpm · Study Sweet Spot`);
+  });
+  paceHeader.append(paceTitle, popResetBtn);
+
+  const presetsRow = document.createElement('div');
+  presetsRow.className = 'tj-presets';
+  presetsRow.setAttribute('role', 'group');
+  presetsRow.setAttribute('aria-label', 'Target Pace presets');
+
+  const popPresetButtons = new Map<number, HTMLButtonElement>();
+  for (const preset of PACE_PRESETS) {
+    const pBtn = document.createElement('button');
+    pBtn.type = 'button';
+    pBtn.className = 'tj-preset-btn';
+    pBtn.dataset.wpm = String(preset.wpm);
+    pBtn.title = preset.hint;
+    pBtn.setAttribute('aria-pressed', 'false');
+
+    const numSpan = document.createElement('span');
+    numSpan.className = 'tj-preset-num';
+    numSpan.textContent = String(preset.wpm);
+
+    const tagSpan = document.createElement('span');
+    tagSpan.className = 'tj-preset-tag';
+    tagSpan.textContent = preset.label;
+
+    pBtn.append(numSpan, tagSpan);
+    pBtn.addEventListener('click', () => {
+      callbacks.onSetTargetWpm(preset.wpm, true);
+      onShowToast(`Target: ${preset.wpm} wpm (${preset.label})`);
+    });
+
+    popPresetButtons.set(preset.wpm, pBtn);
+    presetsRow.appendChild(pBtn);
+  }
+
+  const sliderWrap = document.createElement('div');
+  sliderWrap.className = 'tj-pop-slider-wrap';
+
+  const optimalTick = document.createElement('span');
+  optimalTick.className = 'tj-optimal-tick';
+  optimalTick.setAttribute('aria-hidden', 'true');
+
+  const popWpmEl = document.createElement('span');
+  popWpmEl.className = 'tj-pop-wpm';
+
+  const popRange = document.createElement('input');
+  popRange.type = 'range';
+  popRange.className = 'tj-range';
+  popRange.min = '100';
+  popRange.max = '360';
+  popRange.step = '5';
+  popRange.value = String(OPTIMAL_LEARNING_WPM);
+  popRange.setAttribute('aria-label', 'Target pace in words per minute');
+  popRange.addEventListener('input', () => {
+    const val = Number(popRange.value);
+    const frac = sliderFillPercent(val, 100, 360) / 100;
+    popRange.style.setProperty('--fill-frac', String(frac));
+    popWpmEl.textContent = `${val} wpm`;
+    callbacks.onSetTargetWpm(val, false);
+  });
+  popRange.addEventListener('change', () => {
+    callbacks.onSetTargetWpm(Number(popRange.value), true);
+  });
+  sliderWrap.append(optimalTick, popRange);
+
+  const paceBar = document.createElement('div');
+  paceBar.className = 'tj-pace-bar';
+
+  const stepper = document.createElement('div');
+  stepper.className = 'tj-stepper';
+
+  const minusBtn = document.createElement('button');
+  minusBtn.type = 'button';
+  minusBtn.className = 'tj-btn';
+  minusBtn.textContent = '−10';
+  minusBtn.setAttribute('aria-label', 'Decrease target pace by 10 WPM');
+  minusBtn.addEventListener('click', () => {
+    callbacks.onAdjustWpm(-10, true);
+  });
+
+  const plusBtn = document.createElement('button');
+  plusBtn.type = 'button';
+  plusBtn.className = 'tj-btn';
+  plusBtn.textContent = '+10';
+  plusBtn.setAttribute('aria-label', 'Increase target pace by 10 WPM');
+  plusBtn.addEventListener('click', () => {
+    callbacks.onAdjustWpm(10, true);
+  });
+
+  stepper.append(minusBtn, popWpmEl, plusBtn);
+  paceBar.append(stepper);
+
+  paceSection.append(paceHeader, presetsRow, sliderWrap, paceBar);
+  controlsBody.append(deadAirSection, paceSection);
+
+  // 3. Bottom Power Bar - closest to the player badge & cursor
+  const powerFooter = document.createElement('div');
+  powerFooter.className = 'tj-power-footer';
+
+  const powerBarBtn = document.createElement('button');
+  powerBarBtn.type = 'button';
+  powerBarBtn.className = 'tj-power-bar';
+  powerBarBtn.setAttribute('role', 'switch');
+  powerBarBtn.setAttribute('aria-label', 'Enable Today Jr!');
+  powerBarBtn.setAttribute('aria-checked', 'true');
+  powerBarBtn.addEventListener('click', () => {
+    callbacks.onToggleEnabled();
+  });
+
+  const powerTitleEl = document.createElement('span');
+  powerTitleEl.className = 'tj-power-title';
+  powerTitleEl.textContent = 'Today Jr!';
+
+  const powerStatus = document.createElement('span');
+  powerStatus.className = 'tj-power-status';
+
+  const powerLabelEl = document.createElement('span');
+  powerLabelEl.className = 'tj-power-label';
+  powerLabelEl.textContent = 'On';
+
+  const switchTrack = document.createElement('span');
+  switchTrack.className = 'tj-switch-track';
+  switchTrack.setAttribute('aria-hidden', 'true');
+
+  powerStatus.append(powerLabelEl, switchTrack);
+  powerBarBtn.append(powerTitleEl, powerStatus);
+  powerFooter.appendChild(powerBarBtn);
+
+  popoverEl.append(controlsBody, powerFooter);
+
+  return {
+    popoverEl,
+    controlsBody,
+    popWpmEl,
+    popRange,
+    popResetBtn,
+    popPresetButtons,
+    modeButtons,
+    powerBarBtn,
+    powerTitleEl,
+    powerLabelEl,
+  };
+}
+
+/**
+ * Builds the shadow-DOM player pill host and wires button/slider/wheel events.
+ */
+export function buildPlayerPillDom(
+  hostId: string,
+  callbacks: PillCallbacks,
+  onTogglePopover: () => void,
+  onShowToast: (text: string) => void,
+): PlayerPillRefs {
+  const host = document.createElement('div');
+  host.id = hostId;
+  host.dataset.todayJrPill = '1';
+
+  const shadow = host.attachShadow({ mode: 'open' });
+  const style = document.createElement('style');
+  style.textContent = PILL_STYLES;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'tj-wrap';
+
+  const pillBtn = document.createElement('button');
+  pillBtn.type = 'button';
+  pillBtn.className = 'tj-pill';
+  pillBtn.setAttribute('aria-haspopup', 'dialog');
+  pillBtn.setAttribute('aria-expanded', 'false');
+  pillBtn.title = 'Scroll ±5 wpm · Middle-click On/Off';
+
+  const rateSpan = document.createElement('span');
+  rateSpan.className = 'tj-rate';
+
+  const sepSpan = document.createElement('span');
+  sepSpan.className = 'tj-sep';
+  sepSpan.setAttribute('aria-hidden', 'true');
+  sepSpan.textContent = '·';
+
+  const wpmSpan = document.createElement('span');
+  wpmSpan.className = 'tj-wpm';
+
+  pillBtn.append(rateSpan, sepSpan, wpmSpan);
+
+  const toastEl = document.createElement('div');
+  toastEl.className = 'tj-toast';
+  toastEl.setAttribute('role', 'status');
+  toastEl.setAttribute('aria-live', 'polite');
+
+  const popoverRefs = buildFrostedPopover(callbacks, onShowToast);
+
+  wrap.append(pillBtn, toastEl, popoverRefs.popoverEl);
+  shadow.append(style, wrap);
+
+  pillBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onTogglePopover();
+  });
+
+  pillBtn.addEventListener('auxclick', (e) => {
+    if (e.button === 1) {
+      e.preventDefault();
+      e.stopPropagation();
+      callbacks.onToggleEnabled();
+    }
+  });
+
+  pillBtn.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const delta = e.deltaY < 0 ? 5 : -5;
+      callbacks.onAdjustWpm(delta, false);
+    },
+    { passive: false },
+  );
+
+  pillBtn.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onTogglePopover();
+  });
+
+  return {
+    host,
+    pillBtn,
+    rateSpan,
+    wpmSpan,
+    toastEl,
+    ...popoverRefs,
+  };
+}

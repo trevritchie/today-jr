@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Today Jr! - YouTube WPM Speed Control",
   "short_name": "Today Jr!",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minimum_chrome_version": "111",
   "homepage_url": "https://trevritchie.github.io/today-jr/",
   "description": "Auto-adjusts YouTube speed so every speaker plays at your ideal Words Per Minute. Speeds up slow talkers, skips dead air.",
@@ -28,19 +28,19 @@
   "commands": {
     "toggle-enabled": {
       "suggested_key": {
-        "default": "Alt+J"
+        "default": "Alt+Shift+J"
       },
       "description": "Turn Today Jr! on/off (or resume auto pace)"
     },
     "increase-wpm": {
       "suggested_key": {
-        "default": "Alt+Up"
+        "default": "Alt+Shift+Up"
       },
       "description": "Increase target pace by 10 WPM"
     },
     "decrease-wpm": {
       "suggested_key": {
-        "default": "Alt+Down"
+        "default": "Alt+Shift+Down"
       },
       "description": "Decrease target pace by 10 WPM"
     }

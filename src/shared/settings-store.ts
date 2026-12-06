@@ -19,11 +19,19 @@ export interface LocalChannelRules {
 
 export type SyncSettingsPayload = Omit<TodayJrSettings, 'channelOverrides' | 'ignoredChannels'>;
 
-function isQuotaError(err: unknown): boolean {
+type WriteResult = 'ok' | 'retry' | 'error';
+
+function isPermanentQuotaError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return msg.includes('QUOTA_BYTES_PER_ITEM');
+}
+
+function isTransientQuotaError(err: unknown): boolean {
+  if (isPermanentQuotaError(err)) return false;
   const msg = err instanceof Error ? err.message : String(err ?? '');
   return (
-    msg.includes('QUOTA_BYTES') ||
     msg.includes('MAX_WRITE_OPERATIONS') ||
+    msg.includes('QUOTA_BYTES') ||
     msg.includes('QuotaExceededError')
   );
 }
@@ -145,16 +153,14 @@ export async function loadSettings(): Promise<TodayJrSettings> {
 
 /**
  * Migrates v1 settings (where channel rules lived in `chrome.storage.sync`) to v2 (`chrome.storage.local`).
- * Safe and idempotent to call on every install/update.
+ * Safe and idempotent to call on every install/update without clobbering un-synced profiles.
  */
 export async function migrateIfNeeded(): Promise<void> {
   try {
     const syncObj = await chrome.storage.sync.get(SYNC_KEY);
     const syncRaw = syncObj[SYNC_KEY] as Partial<TodayJrSettings> | undefined;
     if (!syncRaw) {
-      const defaults = splitForStorage(sanitizeSettings(null));
-      await chrome.storage.sync.set({ [SYNC_KEY]: defaults.syncPayload });
-      await chrome.storage.local.set({ [LOCAL_RULES_KEY]: defaults.localPayload });
+      // Do not write defaults when sync is empty, avoiding clobbering initial cross-device pull
       return;
     }
 
@@ -167,7 +173,22 @@ export async function migrateIfNeeded(): Promise<void> {
       return;
     }
 
-    const merged = await loadSettings();
+    const localObj = await chrome.storage.local.get(LOCAL_RULES_KEY);
+    const localRaw = localObj[LOCAL_RULES_KEY] as Partial<LocalChannelRules> | undefined;
+
+    const merged = sanitizeSettings({
+      ...syncRaw,
+      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      ignoredChannels: [
+        ...(Array.isArray(syncRaw.ignoredChannels) ? syncRaw.ignoredChannels : []),
+        ...(Array.isArray(localRaw?.ignoredChannels) ? localRaw.ignoredChannels : []),
+      ],
+      channelOverrides: [
+        ...(Array.isArray(syncRaw.channelOverrides) ? syncRaw.channelOverrides : []),
+        ...(Array.isArray(localRaw?.channelOverrides) ? localRaw.channelOverrides : []),
+      ],
+    });
+
     const { syncPayload, localPayload } = splitForStorage(merged);
     await chrome.storage.local.set({ [LOCAL_RULES_KEY]: localPayload });
     await chrome.storage.sync.set({ [SYNC_KEY]: syncPayload });
@@ -180,12 +201,16 @@ export async function migrateIfNeeded(): Promise<void> {
 export interface SettingsWriter {
   save: (next: TodayJrSettings) => TodayJrSettings;
   flush: () => Promise<void>;
+  syncObserved: (observed: TodayJrSettings) => void;
+  hasPending: () => boolean;
+  matchesLastWritten: (observed: TodayJrSettings) => boolean;
   dispose: () => void;
 }
 
 export interface SettingsWriterOptions {
   throttleMs?: number;
   retryDelayMs?: number;
+  maxRetries?: number;
 }
 
 /**
@@ -194,11 +219,13 @@ export interface SettingsWriterOptions {
 export function createSettingsWriter(options: SettingsWriterOptions = {}): SettingsWriter {
   const throttleMs = options.throttleMs ?? 1000;
   const retryDelayMs = options.retryDelayMs ?? 2000;
+  const maxRetries = options.maxRetries ?? 5;
 
   let pending: TodayJrSettings | null = null;
   let throttleTimer: ReturnType<typeof setTimeout> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let lastWriteAt = 0;
+  let retryCount = 0;
   let lastSyncJson: string | null = null;
   let lastLocalJson: string | null = null;
   let inFlight: Promise<void> | null = null;
@@ -208,17 +235,17 @@ export function createSettingsWriter(options: SettingsWriterOptions = {}): Setti
     area: 'sync' | 'local',
     key: string,
     payload: SyncSettingsPayload | LocalChannelRules,
-  ): Promise<boolean> {
+  ): Promise<WriteResult> {
     try {
       await chrome.storage[area].set({ [key]: payload });
-      return true;
+      return 'ok';
     } catch (err) {
-      if (isQuotaError(err)) {
+      if (isTransientQuotaError(err)) {
         debug(`Quota/rate error writing ${area}, scheduling retry:`, err);
-        return false;
+        return 'retry';
       }
       debug(`Storage error writing ${area}:`, err);
-      return true;
+      return 'error';
     }
   }
 
@@ -231,28 +258,28 @@ export function createSettingsWriter(options: SettingsWriterOptions = {}): Setti
     const syncJson = JSON.stringify(syncPayload);
     const localJson = JSON.stringify(localPayload);
 
-    let needsRetry = false;
     lastWriteAt = Date.now();
 
-    if (syncJson !== lastSyncJson) {
-      const ok = await writeArea('sync', SYNC_KEY, syncPayload);
-      if (ok) {
-        lastSyncJson = syncJson;
-      } else {
-        needsRetry = true;
-      }
+    const writeSync = syncJson !== lastSyncJson;
+    const writeLocal = localJson !== lastLocalJson;
+
+    const [syncStatus, localStatus] = await Promise.all([
+      writeSync ? writeArea('sync', SYNC_KEY, syncPayload) : Promise.resolve<WriteResult>('ok'),
+      writeLocal
+        ? writeArea('local', LOCAL_RULES_KEY, localPayload)
+        : Promise.resolve<WriteResult>('ok'),
+    ]);
+
+    if (writeSync && syncStatus === 'ok') {
+      lastSyncJson = syncJson;
+    }
+    if (writeLocal && localStatus === 'ok') {
+      lastLocalJson = localJson;
     }
 
-    if (localJson !== lastLocalJson) {
-      const ok = await writeArea('local', LOCAL_RULES_KEY, localPayload);
-      if (ok) {
-        lastLocalJson = localJson;
-      } else {
-        needsRetry = true;
-      }
-    }
-
-    if (needsRetry && !disposed) {
+    const needsRetry = syncStatus === 'retry' || localStatus === 'retry';
+    if (needsRetry && !disposed && retryCount < maxRetries) {
+      retryCount += 1;
       if (!pending) {
         pending = snapshot;
       }
@@ -262,7 +289,21 @@ export function createSettingsWriter(options: SettingsWriterOptions = {}): Setti
           void flush();
         }, retryDelayMs);
       }
+    } else {
+      retryCount = 0;
     }
+  }
+
+  function startWrite(): Promise<void> {
+    const run = (async () => {
+      try {
+        await performWrite();
+      } finally {
+        inFlight = null;
+      }
+    })();
+    inFlight = run;
+    return run;
   }
 
   async function flush(): Promise<void> {
@@ -271,14 +312,34 @@ export function createSettingsWriter(options: SettingsWriterOptions = {}): Setti
       clearTimeout(throttleTimer);
       throttleTimer = null;
     }
-    if (inFlight) {
-      await inFlight;
+
+    while (!disposed) {
+      if (inFlight) {
+        await inFlight;
+        continue;
+      }
+      if (!pending || retryTimer !== null || throttleTimer !== null) {
+        break;
+      }
+      await startWrite();
     }
-    if (!pending) return;
-    inFlight = performWrite().finally(() => {
-      inFlight = null;
-    });
-    await inFlight;
+  }
+
+  function syncObserved(observed: TodayJrSettings): void {
+    const { syncPayload, localPayload } = splitForStorage(observed);
+    lastSyncJson = JSON.stringify(syncPayload);
+    lastLocalJson = JSON.stringify(localPayload);
+  }
+
+  function hasPending(): boolean {
+    return pending !== null || inFlight !== null || throttleTimer !== null || retryTimer !== null;
+  }
+
+  function matchesLastWritten(observed: TodayJrSettings): boolean {
+    const { syncPayload, localPayload } = splitForStorage(observed);
+    return (
+      JSON.stringify(syncPayload) === lastSyncJson && JSON.stringify(localPayload) === lastLocalJson
+    );
   }
 
   function save(next: TodayJrSettings): TodayJrSettings {
@@ -287,8 +348,8 @@ export function createSettingsWriter(options: SettingsWriterOptions = {}): Setti
     if (disposed) return clean;
 
     const elapsed = Date.now() - lastWriteAt;
-    if (elapsed >= throttleMs && throttleTimer === null && !inFlight) {
-      void flush();
+    if (elapsed >= throttleMs && throttleTimer === null && !inFlight && retryTimer === null) {
+      void startWrite();
     } else if (throttleTimer === null) {
       const waitMs = Math.max(0, throttleMs - elapsed);
       throttleTimer = setTimeout(() => {
@@ -312,30 +373,37 @@ export function createSettingsWriter(options: SettingsWriterOptions = {}): Setti
     pending = null;
   }
 
-  return { save, flush, dispose };
+  return { save, flush, syncObserved, hasPending, matchesLastWritten, dispose };
 }
 
 /**
  * Subscribes to changes in either `sync` or `local` settings keys and returns an unsubscribe callback.
  */
 export function onSettingsChanged(callback: (settings: TodayJrSettings) => void): () => void {
+  let active = true;
+  let seq = 0;
+
   const listener = (
     changes: Record<string, chrome.storage.StorageChange>,
     areaName: string,
   ): void => {
+    if (!active) return;
     const relevant =
       (areaName === 'sync' && Boolean(changes[SYNC_KEY])) ||
       (areaName === 'local' && Boolean(changes[LOCAL_RULES_KEY]));
     if (!relevant) return;
 
+    const mySeq = ++seq;
     void (async () => {
       const merged = await loadSettings();
+      if (!active || mySeq !== seq) return;
       callback(merged);
     })();
   };
 
   chrome.storage.onChanged.addListener(listener);
   return () => {
+    active = false;
     try {
       chrome.storage.onChanged.removeListener(listener);
     } catch {
