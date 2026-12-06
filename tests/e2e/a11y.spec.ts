@@ -53,12 +53,28 @@ async function revealPopupLiveStates(
     show('channelScopeBanner', true);
     show('noVideoView', false);
     show('liveVideoView', true);
+    show('forecastRow', true);
     show('boostSpeedRow', true);
     show('resetOptimalWpmBtn', true);
     show('optimalBadgeNote', false);
     show('activeChannelName', true);
     show('channelModeControl', true);
     show('manualOverrideBar', nextTone === 'manual');
+    show('resetStatsBtn', true);
+
+    const remainingAdjustedVal = document.getElementById('remainingAdjustedVal');
+    const remainingDiffVal = document.getElementById('remainingDiffVal');
+    const finishTimeVal = document.getElementById('finishTimeVal');
+    if (remainingAdjustedVal) remainingAdjustedVal.textContent = '7:31';
+    if (remainingDiffVal) remainingDiffVal.textContent = '(was 10:04 · -2m 33s)';
+    if (finishTimeVal) finishTimeVal.textContent = 'Ends 1:31 PM';
+
+    const resetStatsBtn = document.getElementById('resetStatsBtn');
+    if (resetStatsBtn) {
+      const confirming = nextTone === 'manual';
+      resetStatsBtn.dataset.confirming = confirming ? 'true' : 'false';
+      resetStatsBtn.textContent = confirming ? 'Confirm?' : 'Reset';
+    }
 
     const statusBadge = document.getElementById('statusBadge');
     if (statusBadge) {

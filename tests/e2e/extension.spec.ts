@@ -83,9 +83,10 @@ test('loads unpacked MV3 extension, adapts speed, preserves SPA pill dismissal, 
       waitUntil: 'domcontentloaded',
     });
 
-    // 3. Player pill mounts and playbackRate rises above 1.15x for ~120 WPM speech
+    // 3. Player pill mounts, inline time-left is off by default, and playbackRate rises > 1.15x
     const pillHost = watchPage.locator('#today-jr-player-pill');
     await expect(pillHost).toBeVisible({ timeout: 10000 });
+    await expect(watchPage.locator('#today-jr-time-eta')).toHaveCount(0);
 
     await expect
       .poll(
@@ -134,6 +135,17 @@ test('loads unpacked MV3 extension, adapts speed, preserves SPA pill dismissal, 
       )
       .toBe('true');
 
+    // Popover forecast strip renders live remaining time and finish clock
+    await expect
+      .poll(() =>
+        watchPage.evaluate(() => {
+          const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+          const el = sr?.querySelector('.tj-pop-forecast') as HTMLElement | null;
+          return el && !el.hidden ? (el.textContent ?? '') : '';
+        }),
+      )
+      .toContain('Ends');
+
     await watchPage.evaluate(() => {
       history.pushState({}, '', '/');
       document.dispatchEvent(new Event('yt-navigate-finish'));
@@ -162,6 +174,17 @@ test('loads unpacked MV3 extension, adapts speed, preserves SPA pill dismissal, 
         ),
       )
       .toBe('true');
+
+    // Popover forecast strip renders live remaining time and finish clock
+    await expect
+      .poll(() =>
+        watchPage.evaluate(() => {
+          const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+          const el = sr?.querySelector('.tj-pop-forecast') as HTMLElement | null;
+          return el && !el.hidden ? (el.textContent ?? '') : '';
+        }),
+      )
+      .toContain('Ends');
 
     await watchPage.keyboard.press('Escape');
     await expect
@@ -193,6 +216,66 @@ test('loads unpacked MV3 extension, adapts speed, preserves SPA pill dismissal, 
     expect(commandShortcuts['toggle-enabled']).toBe('Alt+Shift+J');
     expect(commandShortcuts['increase-wpm']).toMatch(/^Alt\+Shift\+Up/);
     expect(commandShortcuts['decrease-wpm']).toMatch(/^Alt\+Shift\+Down/);
+
+    // Ensure at least ~1.2s of saved time has accumulated while playing, then pause to flush
+    await watchPage.waitForTimeout(2200);
+    await watchPage.evaluate(() => {
+      const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+      v?.pause();
+    });
+
+    await expect
+      .poll(
+        async () =>
+          popupPage.evaluate(async () => {
+            const obj = await chrome.storage.local.get('todayJrStats');
+            const stats = obj.todayJrStats as { totalSavedSec?: number } | undefined;
+            return stats?.totalSavedSec ?? 0;
+          }),
+        { timeout: 6000 },
+      )
+      .toBeGreaterThanOrEqual(1);
+
+    await watchPage.evaluate(() => {
+      const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+      void v?.play().catch(() => {});
+    });
+
+    await expect(popupPage.locator('#statAllTimeVal')).not.toHaveText('0s');
+    await expect(popupPage.locator('#resetStatsBtn')).toBeVisible();
+
+    const ytForecast = await popupPage.evaluate(async () => {
+      const tabs = await chrome.tabs.query({ url: 'https://www.youtube.com/*' });
+      const ytId = tabs[0]?.id;
+      if (typeof ytId !== 'number') return null;
+      const res = (await chrome.tabs.sendMessage(ytId, { type: 'TJ_GET_TELEMETRY' })) as
+        | {
+            telemetry?: {
+              forecast?: { rawRemainingSec: number; predictedRemainingWallSec: number };
+            };
+          }
+        | undefined;
+      return res?.telemetry?.forecast ?? null;
+    });
+    expect(ytForecast).not.toBeNull();
+    if (ytForecast) {
+      expect(ytForecast.predictedRemainingWallSec).toBeLessThan(ytForecast.rawRemainingSec);
+    }
+
+    // Opt-in to inline player timestamp ETA -> mounts cleanly, opt-out removes cleanly
+    await popupPage.locator('#showPlayerTimeLeftCheck').check();
+    await expect(watchPage.locator('#today-jr-time-eta')).toContainText('left', {
+      timeout: 5000,
+    });
+    await popupPage.locator('#showPlayerTimeLeftCheck').uncheck();
+    await expect(watchPage.locator('#today-jr-time-eta')).toHaveCount(0, { timeout: 5000 });
+
+    // Two-click inline stats reset clears todayJrStats back to zero
+    await popupPage.locator('#resetStatsBtn').click();
+    await expect(popupPage.locator('#resetStatsBtn')).toHaveAttribute('data-confirming', 'true');
+    await popupPage.locator('#resetStatsBtn').click();
+    await expect(popupPage.locator('#statAllTimeVal')).toHaveText('0s', { timeout: 5000 });
+    await expect(popupPage.locator('#resetStatsBtn')).toBeHidden();
 
     await popupPage.evaluate(async () => {
       const localObj = await chrome.storage.local.get('todayJrChannelRules');

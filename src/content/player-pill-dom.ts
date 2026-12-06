@@ -16,6 +16,10 @@ export interface PlayerPillRefs {
   wpmSpan: HTMLSpanElement;
   toastEl: HTMLDivElement;
   popoverEl: HTMLDivElement;
+  popForecastEl: HTMLDivElement;
+  popForecastRemEl: HTMLSpanElement;
+  popForecastDiffEl: HTMLSpanElement;
+  popForecastEndsEl: HTMLSpanElement;
   controlsBody: HTMLDivElement;
   popWpmEl: HTMLSpanElement;
   popRange: HTMLInputElement;
@@ -59,6 +63,26 @@ function buildFrostedPopover(
 
   const controlsBody = document.createElement('div');
   controlsBody.className = 'tj-controls-body';
+
+  const popForecastEl = document.createElement('div');
+  popForecastEl.className = 'tj-pop-forecast';
+  popForecastEl.hidden = true;
+
+  const forecastLeft = document.createElement('span');
+  forecastLeft.className = 'tj-pop-forecast-left';
+
+  const popForecastRemEl = document.createElement('span');
+  popForecastRemEl.className = 'tj-pop-rem';
+
+  const popForecastDiffEl = document.createElement('span');
+  popForecastDiffEl.className = 'tj-pop-diff';
+
+  forecastLeft.append(popForecastRemEl, popForecastDiffEl);
+
+  const popForecastEndsEl = document.createElement('span');
+  popForecastEndsEl.className = 'tj-pop-ends';
+
+  popForecastEl.append(forecastLeft, popForecastEndsEl);
 
   // 1. Long Pauses section
   const deadAirSection = document.createElement('div');
@@ -241,10 +265,14 @@ function buildFrostedPopover(
   powerBarBtn.append(powerTitleEl, powerStatus);
   powerFooter.appendChild(powerBarBtn);
 
-  popoverEl.append(controlsBody, powerFooter);
+  popoverEl.append(popForecastEl, controlsBody, powerFooter);
 
   return {
     popoverEl,
+    popForecastEl,
+    popForecastRemEl,
+    popForecastDiffEl,
+    popForecastEndsEl,
     controlsBody,
     popWpmEl,
     popRange,

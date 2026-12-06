@@ -3,11 +3,18 @@ import {
   resolveEffectiveSettings,
   updateScopedPaceSettings,
 } from '../core/channel-settings';
+import {
+  buildConstantRateForecast,
+  buildDurationForecastTable,
+  DurationForecastTable,
+  queryDurationForecast,
+} from '../core/duration-predictor';
 import { SpeedController } from '../core/speed-controller';
 import { parseJson3Transcript } from '../core/transcript-parser';
 import {
   ControllerStatus,
   DEFAULT_SETTINGS,
+  DurationForecast,
   MainWorldVideoMeta,
   RuntimeMessage,
   SilenceMode,
@@ -49,6 +56,12 @@ let lastStatus: ControllerStatus = 'idle';
 let lastSpeakerWpm: number | null = null;
 let lastAppliedRate = 1.0;
 let timeSavedSec = 0;
+let forecastTable: DurationForecastTable | null = null;
+let forecastCacheKey = '';
+let pendingSavedDeltaSec = 0;
+let pendingWatchedDeltaSec = 0;
+let watchedCurrentVideoWallSec = 0;
+let countedCurrentVideo = false;
 let lastBadgeKey = '';
 let loadGeneration = 0;
 
@@ -101,8 +114,91 @@ function isContextValid(): boolean {
   }
 }
 
+function computeActiveForecast(): DurationForecast | null {
+  const video = boundVideoEl;
+  if (
+    !activeVideoId ||
+    !video ||
+    !Number.isFinite(video.duration) ||
+    video.duration <= 0 ||
+    videoMeta?.isLive ||
+    !settings.enabled ||
+    isAdShowing() ||
+    isChannelIgnored() ||
+    isMusicCategoryBypass()
+  ) {
+    return null;
+  }
+
+  if (manualOverride) {
+    return buildConstantRateForecast(video.duration, video.currentTime, video.playbackRate);
+  }
+
+  const eff = getEffectiveSettings();
+  if (!timeline || timeline.words.length === 0) {
+    return buildConstantRateForecast(video.duration, video.currentTime, eff.fallbackSpeed);
+  }
+
+  const nextKey = [
+    activeVideoId,
+    Math.round(video.duration),
+    timeline.words.length,
+    eff.targetWpm,
+    eff.minSpeed,
+    eff.maxSpeed,
+    eff.silenceMode,
+    eff.silenceBoostSpeed,
+    eff.autoSkipMusic ? '1' : '0',
+    eff.fallbackSpeed,
+  ].join('|');
+
+  if (!forecastTable || forecastCacheKey !== nextKey) {
+    forecastTable = buildDurationForecastTable(timeline, video.duration, eff);
+    forecastCacheKey = nextKey;
+  }
+
+  return forecastTable ? queryDurationForecast(forecastTable, video.currentTime) : null;
+}
+
+function flushStatsDelta(force = false): void {
+  if (!isContextValid()) return;
+  if (!force && pendingWatchedDeltaSec < 15 && Math.abs(pendingSavedDeltaSec) < 5) {
+    return;
+  }
+  if (pendingWatchedDeltaSec <= 0 && Math.abs(pendingSavedDeltaSec) < 0.05) {
+    return;
+  }
+
+  const isNewVideo = !countedCurrentVideo && watchedCurrentVideoWallSec >= 10;
+  if (isNewVideo) {
+    countedCurrentVideo = true;
+  }
+
+  const deltaSavedSec = pendingSavedDeltaSec;
+  const deltaWatchedWallSec = pendingWatchedDeltaSec;
+  pendingSavedDeltaSec = 0;
+  pendingWatchedDeltaSec = 0;
+
+  void (async () => {
+    try {
+      const msg: RuntimeMessage = {
+        type: 'TJ_RECORD_TIME_SAVED',
+        deltaSavedSec,
+        deltaWatchedWallSec,
+        isNewVideo,
+      };
+      await chrome.runtime.sendMessage(msg);
+    } catch (err) {
+      if (!isContextValid() || String(err).includes('context invalidated')) {
+        teardownOrphanedScript();
+      }
+    }
+  })();
+}
+
 function teardownOrphanedScript(): void {
   if (orphaned) return;
+  flushStatsDelta(true);
   orphaned = true;
   lifecycleAbort.abort();
   stopTickLoop();
@@ -222,7 +318,14 @@ function syncUiAndBadge(): void {
   }
 
   pill.ensureMounted();
-  pill.update(buildPillStateFromSettings(getEffectiveSettings(), lastStatus, lastAppliedRate));
+  pill.update(
+    buildPillStateFromSettings(
+      getEffectiveSettings(),
+      lastStatus,
+      lastAppliedRate,
+      computeActiveForecast(),
+    ),
+  );
 
   if (!settings.showToolbarBadge) {
     sendBadgeUpdate('', false);
@@ -330,7 +433,12 @@ function runSingleTick(snapOnSeek = false): void {
     writePlaybackRate(result.appliedRate);
 
     if (!video.paused && !video.ended && result.status !== 'no_captions') {
-      timeSavedSec += dtWallSec * (result.appliedRate - 1.0);
+      const savedStep = dtWallSec * (result.appliedRate - 1.0);
+      timeSavedSec += savedStep;
+      pendingSavedDeltaSec += savedStep;
+      pendingWatchedDeltaSec += dtWallSec;
+      watchedCurrentVideoWallSec += dtWallSec;
+      flushStatsDelta(false);
     }
 
     syncUiAndBadge();
@@ -400,6 +508,7 @@ function onVideoPlay(): void {
 function onVideoPause(): void {
   if (orphaned) return;
   lastTickWallMs = performance.now();
+  flushStatsDelta(true);
   syncUiAndBadge();
 }
 
@@ -434,19 +543,28 @@ function onVideoLoadedMetadata(): void {
   const currentId = getWatchVideoId();
   if (currentId && currentId !== activeVideoId) {
     void initializeWatchVideo(currentId);
+    return;
   }
+  syncUiAndBadge();
 }
 
 function resetVideoState(): void {
+  flushStatsDelta(true);
   stopTickLoop();
   activeVideoId = null;
   videoMeta = null;
   timeline = null;
+  forecastTable = null;
+  forecastCacheKey = '';
   manualOverride = false;
   lastStatus = 'idle';
   lastSpeakerWpm = null;
   lastAppliedRate = 1.0;
   timeSavedSec = 0;
+  pendingSavedDeltaSec = 0;
+  pendingWatchedDeltaSec = 0;
+  watchedCurrentVideoWallSec = 0;
+  countedCurrentVideo = false;
   controller.setTimeline(null);
   controller.reset();
 }
@@ -522,6 +640,8 @@ function buildTelemetry(): VideoTelemetry {
     appliedRate: lastAppliedRate,
     targetWpm: getEffectiveSettings().targetWpm,
     timeSavedSec,
+    unsavedDeltaSec: pendingSavedDeltaSec,
+    forecast: computeActiveForecast(),
     hasCaptions: Boolean(timeline && timeline.words.length > 0),
     isPlaying: Boolean(boundVideoEl && !boundVideoEl.paused && !boundVideoEl.ended),
     youtubeTheme: detectYouTubeTheme(),
@@ -600,7 +720,18 @@ function registerRuntimeListeners(): void {
   window.addEventListener(
     'pagehide',
     () => {
+      flushStatsDelta(true);
       void settingsWriter.flush();
+    },
+    { signal },
+  );
+
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.visibilityState === 'hidden') {
+        flushStatsDelta(true);
+      }
     },
     { signal },
   );

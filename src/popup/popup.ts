@@ -6,10 +6,18 @@ import {
   updateScopedPaceSettings,
 } from '../core/channel-settings';
 import {
+  formatClockRemaining,
+  formatCompactSaved,
+  formatFinishTime,
+  formatSavedDeltaLabel,
+  formatShortStat,
+} from '../core/duration-predictor';
+import {
   ChannelControlMode,
   ChannelPaceSettings,
   ControllerStatus,
   DEFAULT_SETTINGS,
+  LifetimeStats,
   OPTIMAL_LEARNING_WPM,
   RuntimeMessage,
   SilenceMode,
@@ -17,6 +25,13 @@ import {
   VideoTelemetry,
 } from '../core/types';
 import { createSettingsWriter, loadSettings, onSettingsChanged } from '../shared/settings-store';
+import {
+  createEmptyLifetimeStats,
+  loadLifetimeStats,
+  onStatsChanged,
+  resetLifetimeStats,
+  summarizeStats,
+} from '../shared/stats-store';
 import {
   describeSilenceMode,
   isOptimalLearningWpm,
@@ -28,10 +43,15 @@ import {
 } from '../core/ui-helpers';
 
 let currentSettings: TodayJrSettings = { ...DEFAULT_SETTINGS };
+let lifetimeStats: LifetimeStats = createEmptyLifetimeStats();
+let lastTelemetry: VideoTelemetry | null = null;
 let activeTabId: number | null = null;
 let activeChannel: { id: string; name: string } | null = null;
 let unsubscribeSettings: (() => void) | null = null;
+let unsubscribeStats: (() => void) | null = null;
 let telemetryIntervalId: number | null = null;
+let quickPollTimer: number | null = null;
+let resetConfirmTimer: number | null = null;
 const settingsWriter = createSettingsWriter({ throttleMs: 1000 });
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -55,6 +75,10 @@ const statusBadgeEl = byId<HTMLSpanElement>('statusBadge');
 const speakerWpmEl = byId<HTMLSpanElement>('speakerWpmVal');
 const appliedRateEl = byId<HTMLSpanElement>('appliedRateVal');
 const timeSavedEl = byId<HTMLSpanElement>('timeSavedVal');
+const forecastRow = byId<HTMLDivElement>('forecastRow');
+const remainingAdjustedVal = byId<HTMLElement>('remainingAdjustedVal');
+const remainingDiffVal = byId<HTMLSpanElement>('remainingDiffVal');
+const finishTimeVal = byId<HTMLSpanElement>('finishTimeVal');
 const manualOverrideBar = byId<HTMLDivElement>('manualOverrideBar');
 const resumeAutoBtn = byId<HTMLButtonElement>('resumeAutoBtn');
 
@@ -80,24 +104,21 @@ const silenceBoostReadout = byId<HTMLSpanElement>('silenceBoostReadout');
 
 const autoSkipMusicCheck = byId<HTMLInputElement>('autoSkipMusicCheck');
 const showToolbarBadgeCheck = byId<HTMLInputElement>('showToolbarBadgeCheck');
+const showPlayerTimeLeftCheck = byId<HTMLInputElement>('showPlayerTimeLeftCheck');
 const activeChannelName = byId<HTMLSpanElement>('activeChannelName');
 const channelModeControl = byId<HTMLDivElement>('channelModeControl');
 const channelModeButtons = Array.from(
   document.querySelectorAll<HTMLButtonElement>('[data-channel-mode]'),
 );
 const channelHintText = byId<HTMLParagraphElement>('channelHintText');
+const statTodayVal = byId<HTMLSpanElement>('statTodayVal');
+const statWeekVal = byId<HTMLSpanElement>('statWeekVal');
+const statAllTimeVal = byId<HTMLSpanElement>('statAllTimeVal');
+const statAllTimeLbl = byId<HTMLSpanElement>('statAllTimeLbl');
+const resetStatsBtn = byId<HTMLButtonElement>('resetStatsBtn');
 const shortcutToggleWrap = byId<HTMLSpanElement>('shortcutToggleWrap');
 const shortcutWpmWrap = byId<HTMLSpanElement>('shortcutWpmWrap');
 const customizeShortcutsBtn = byId<HTMLButtonElement>('customizeShortcutsBtn');
-
-function formatDuration(sec: number): string {
-  const sign = sec < 0 ? '-' : '';
-  const abs = Math.abs(Math.round(sec));
-  if (abs < 60) return `${sign}${abs}s`;
-  const mins = Math.floor(abs / 60);
-  const rem = abs % 60;
-  return `${sign}${mins}m ${rem}s`;
-}
 
 function formatStatusLabel(status: ControllerStatus): { label: string; tone: string } {
   switch (status) {
@@ -199,6 +220,7 @@ function renderSettingsUi(): void {
 
   autoSkipMusicCheck.checked = displayed.autoSkipMusic;
   showToolbarBadgeCheck.checked = currentSettings.showToolbarBadge;
+  showPlayerTimeLeftCheck.checked = currentSettings.showPlayerTimeLeft;
 
   if (activeChannel) {
     activeChannelName.hidden = false;
@@ -215,7 +237,34 @@ function renderSettingsUi(): void {
   }
 }
 
+function clearResetConfirmation(): void {
+  if (resetConfirmTimer !== null) {
+    window.clearTimeout(resetConfirmTimer);
+    resetConfirmTimer = null;
+  }
+  resetStatsBtn.dataset.confirming = 'false';
+  resetStatsBtn.textContent = 'Reset';
+}
+
+function renderStatsUi(): void {
+  const summary = summarizeStats(lifetimeStats, lastTelemetry?.unsavedDeltaSec ?? 0);
+  statTodayVal.textContent = formatShortStat(summary.todaySavedSec);
+  statWeekVal.textContent = formatShortStat(summary.weekSavedSec);
+  statAllTimeVal.textContent = formatShortStat(summary.allTimeSavedSec);
+  statAllTimeLbl.title =
+    summary.totalVideos > 0 ? `${summary.totalVideos} videos paced` : 'All-time saved';
+
+  const hasData = Math.abs(summary.allTimeSavedSec) >= 1 || summary.totalVideos > 0;
+  resetStatsBtn.hidden = !hasData;
+  if (!hasData) {
+    clearResetConfirmation();
+  }
+}
+
 function renderTelemetryUi(telemetry: VideoTelemetry | null): void {
+  lastTelemetry = telemetry;
+  renderStatsUi();
+
   if (telemetry?.youtubeTheme === 'light' || telemetry?.youtubeTheme === 'dark') {
     document.documentElement.dataset.theme = telemetry.youtubeTheme;
   } else {
@@ -233,6 +282,7 @@ function renderTelemetryUi(telemetry: VideoTelemetry | null): void {
   if (!telemetry || !telemetry.videoId) {
     noVideoView.hidden = false;
     liveVideoView.hidden = true;
+    forecastRow.hidden = true;
     if (channelChanged) renderSettingsUi();
     return;
   }
@@ -254,7 +304,21 @@ function renderTelemetryUi(telemetry: VideoTelemetry | null): void {
         ? `~${telemetry.averageVideoWpm}`
         : '-';
   appliedRateEl.textContent = `${telemetry.appliedRate.toFixed(2)}×`;
-  timeSavedEl.textContent = formatDuration(telemetry.timeSavedSec);
+  timeSavedEl.textContent = formatCompactSaved(telemetry.timeSavedSec);
+
+  const forecast = telemetry.forecast;
+  if (forecast) {
+    forecastRow.hidden = false;
+    const approx = forecast.isApproximate ? '~' : '';
+    remainingAdjustedVal.textContent = `${approx}${formatClockRemaining(forecast.predictedRemainingWallSec)}`;
+    const hasDiff = Math.abs(forecast.predictedRemainingSavedSec) >= 1;
+    remainingDiffVal.textContent = hasDiff
+      ? `(was ${formatClockRemaining(forecast.rawRemainingSec)} · ${formatSavedDeltaLabel(forecast.predictedRemainingSavedSec)})`
+      : '';
+    finishTimeVal.textContent = `Ends ${formatFinishTime(forecast.predictedRemainingWallSec)}`;
+  } else {
+    forecastRow.hidden = true;
+  }
 
   manualOverrideBar.hidden = telemetry.status !== 'manual_override';
 
@@ -263,11 +327,22 @@ function renderTelemetryUi(telemetry: VideoTelemetry | null): void {
   }
 }
 
+function scheduleQuickTelemetryRefresh(): void {
+  if (quickPollTimer !== null) {
+    window.clearTimeout(quickPollTimer);
+  }
+  quickPollTimer = window.setTimeout(() => {
+    quickPollTimer = null;
+    void pollActiveTabTelemetry();
+  }, 80);
+}
+
 function saveSettings(next: TodayJrSettings, immediate = true): void {
   currentSettings = settingsWriter.save(next);
   renderSettingsUi();
   if (immediate) {
     void settingsWriter.flush();
+    scheduleQuickTelemetryRefresh();
   }
 }
 
@@ -397,6 +472,33 @@ function wireEventListeners(): void {
     saveSettings({ ...currentSettings, showToolbarBadge: showToolbarBadgeCheck.checked });
   });
 
+  showPlayerTimeLeftCheck.addEventListener('change', () => {
+    saveSettings({ ...currentSettings, showPlayerTimeLeft: showPlayerTimeLeftCheck.checked });
+  });
+
+  resetStatsBtn.addEventListener('click', () => {
+    if (resetStatsBtn.dataset.confirming !== 'true') {
+      resetStatsBtn.dataset.confirming = 'true';
+      resetStatsBtn.textContent = 'Confirm?';
+      resetConfirmTimer = window.setTimeout(() => {
+        clearResetConfirmation();
+      }, 4000);
+      return;
+    }
+
+    clearResetConfirmation();
+    void (async () => {
+      try {
+        const res = (await chrome.runtime.sendMessage({ type: 'TJ_RESET_STATS' })) as
+          { ok?: boolean; stats?: LifetimeStats } | undefined;
+        lifetimeStats = res?.stats ?? createEmptyLifetimeStats();
+      } catch {
+        lifetimeStats = await resetLifetimeStats();
+      }
+      renderStatsUi();
+    })();
+  });
+
   for (const btn of channelModeButtons) {
     btn.addEventListener('click', () => {
       if (!activeChannel) return;
@@ -430,13 +532,28 @@ function wireEventListeners(): void {
     renderSettingsUi();
   });
 
+  unsubscribeStats = onStatsChanged((next) => {
+    lifetimeStats = next;
+    renderStatsUi();
+  });
+
   window.addEventListener('pagehide', () => {
     void settingsWriter.flush();
     unsubscribeSettings?.();
     unsubscribeSettings = null;
+    unsubscribeStats?.();
+    unsubscribeStats = null;
     if (telemetryIntervalId !== null) {
       window.clearInterval(telemetryIntervalId);
       telemetryIntervalId = null;
+    }
+    if (quickPollTimer !== null) {
+      window.clearTimeout(quickPollTimer);
+      quickPollTimer = null;
+    }
+    if (resetConfirmTimer !== null) {
+      window.clearTimeout(resetConfirmTimer);
+      resetConfirmTimer = null;
     }
   });
 
@@ -482,13 +599,17 @@ async function syncCommandShortcuts(): Promise<void> {
 
 async function initPopup(): Promise<void> {
   try {
-    currentSettings = await loadSettings();
+    const [loadedSettings, loadedStats] = await Promise.all([loadSettings(), loadLifetimeStats()]);
+    currentSettings = loadedSettings;
+    lifetimeStats = loadedStats;
     settingsWriter.syncObserved(currentSettings);
   } catch {
     currentSettings = { ...DEFAULT_SETTINGS };
+    lifetimeStats = createEmptyLifetimeStats();
   }
 
   renderSettingsUi();
+  renderStatsUi();
   wireEventListeners();
   void syncCommandShortcuts();
   await pollActiveTabTelemetry();

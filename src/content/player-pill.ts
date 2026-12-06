@@ -1,4 +1,9 @@
-import { ControllerStatus, SilenceMode, TodayJrSettings } from '../core/types';
+import {
+  formatClockRemaining,
+  formatFinishTime,
+  formatSavedDeltaLabel,
+} from '../core/duration-predictor';
+import { ControllerStatus, DurationForecast, SilenceMode, TodayJrSettings } from '../core/types';
 import { isOptimalLearningWpm, sliderFillPercent } from '../core/ui-helpers';
 import { buildPlayerPillDom, PillCallbacks } from './player-pill-dom';
 
@@ -10,9 +15,12 @@ export interface PillState {
   targetWpm: number;
   appliedRate: number;
   silenceMode: SilenceMode;
+  forecast: DurationForecast | null;
+  showPlayerTimeLeft: boolean;
 }
 
 const PILL_HOST_ID = 'today-jr-player-pill';
+const INLINE_ETA_ID = 'today-jr-time-eta';
 
 export class PlayerPill {
   private host: HTMLDivElement | null = null;
@@ -21,6 +29,10 @@ export class PlayerPill {
   private rateSpan: HTMLSpanElement | null = null;
   private toastEl: HTMLDivElement | null = null;
   private popoverEl: HTMLDivElement | null = null;
+  private popForecastEl: HTMLDivElement | null = null;
+  private popForecastRemEl: HTMLSpanElement | null = null;
+  private popForecastDiffEl: HTMLSpanElement | null = null;
+  private popForecastEndsEl: HTMLSpanElement | null = null;
   private controlsBody: HTMLDivElement | null = null;
   private popWpmEl: HTMLSpanElement | null = null;
   private popRange: HTMLInputElement | null = null;
@@ -30,6 +42,7 @@ export class PlayerPill {
   private powerBarBtn: HTMLButtonElement | null = null;
   private powerTitleEl: HTMLSpanElement | null = null;
   private powerLabelEl: HTMLSpanElement | null = null;
+  private inlineEtaEl: HTMLSpanElement | null = null;
 
   private toastTimer: number | null = null;
   private rafId: number | null = null;
@@ -111,6 +124,9 @@ export class PlayerPill {
         if (!entry) return;
         this.isNarrowPlayer = entry.contentRect.width < 520;
         this.pillBtn?.classList.toggle('tj-compact', this.isNarrowPlayer);
+        if (this.latestState) {
+          this.syncInlineEta(this.latestState);
+        }
       });
       this.resizeObserver.observe(playerEl);
     }
@@ -123,6 +139,10 @@ export class PlayerPill {
     this.rateSpan = refs.rateSpan;
     this.toastEl = refs.toastEl;
     this.popoverEl = refs.popoverEl;
+    this.popForecastEl = refs.popForecastEl;
+    this.popForecastRemEl = refs.popForecastRemEl;
+    this.popForecastDiffEl = refs.popForecastDiffEl;
+    this.popForecastEndsEl = refs.popForecastEndsEl;
     this.controlsBody = refs.controlsBody;
     this.popWpmEl = refs.popWpmEl;
     this.popRange = refs.popRange;
@@ -193,6 +213,59 @@ export class PlayerPill {
     this.renderNow();
   }
 
+  private removeInlineEta(): void {
+    this.inlineEtaEl?.remove();
+    this.inlineEtaEl = null;
+    document.getElementById(INLINE_ETA_ID)?.remove();
+  }
+
+  private syncInlineEta(state: PillState): void {
+    const forecast = state.forecast;
+    const activeForecast =
+      state.enabled &&
+      forecast !== null &&
+      state.status !== 'disabled' &&
+      state.status !== 'channel_ignored' &&
+      state.status !== 'music_bypass' &&
+      state.status !== 'ad_bypass';
+
+    if (!state.showPlayerTimeLeft || !activeForecast || this.isNarrowPlayer || !forecast) {
+      this.removeInlineEta();
+      return;
+    }
+
+    const timeDisplay = document.querySelector('#movie_player .ytp-time-display');
+    if (!(timeDisplay instanceof HTMLElement)) {
+      this.removeInlineEta();
+      return;
+    }
+
+    if (
+      !this.inlineEtaEl ||
+      !this.inlineEtaEl.isConnected ||
+      this.inlineEtaEl.parentElement !== timeDisplay
+    ) {
+      document.getElementById(INLINE_ETA_ID)?.remove();
+      const span = document.createElement('span');
+      span.id = INLINE_ETA_ID;
+      span.style.marginLeft = '6px';
+      span.style.color = '#dddddd';
+      span.style.opacity = '0.88';
+      span.style.fontVariantNumeric = 'tabular-nums';
+      span.style.fontSize = 'inherit';
+      span.style.pointerEvents = 'auto';
+      timeDisplay.appendChild(span);
+      this.inlineEtaEl = span;
+    }
+
+    const approx = forecast.isApproximate ? '~' : '';
+    const remClock = formatClockRemaining(forecast.predictedRemainingWallSec);
+    const savedLabel = formatSavedDeltaLabel(forecast.predictedRemainingSavedSec);
+    const endsClock = formatFinishTime(forecast.predictedRemainingWallSec);
+    this.inlineEtaEl.textContent = `· ${approx}${remClock} left`;
+    this.inlineEtaEl.title = `Adjusted remaining time at ${state.targetWpm} WPM (${savedLabel} · Ends ${endsClock})`;
+  }
+
   private renderNow(): void {
     const state = this.latestState;
     if (!state || !this.pillBtn || !this.wpmSpan || !this.rateSpan) {
@@ -223,6 +296,38 @@ export class PlayerPill {
     this.pillBtn.dataset.state = dataState;
     this.rateSpan.textContent = rateText;
     this.wpmSpan.textContent = wpmText;
+
+    const forecast = state.forecast;
+    const showForecast =
+      state.enabled &&
+      forecast !== null &&
+      state.status !== 'disabled' &&
+      state.status !== 'channel_ignored' &&
+      state.status !== 'music_bypass' &&
+      state.status !== 'ad_bypass';
+
+    if (
+      this.popForecastEl &&
+      this.popForecastRemEl &&
+      this.popForecastDiffEl &&
+      this.popForecastEndsEl
+    ) {
+      if (showForecast && forecast) {
+        this.popForecastEl.hidden = false;
+        const approx = forecast.isApproximate ? '~' : '';
+        this.popForecastRemEl.textContent = `${approx}${formatClockRemaining(forecast.predictedRemainingWallSec)} left`;
+        const hasDiff = Math.abs(forecast.predictedRemainingSavedSec) >= 1;
+        this.popForecastDiffEl.hidden = !hasDiff;
+        this.popForecastDiffEl.textContent = hasDiff
+          ? `· ${formatSavedDeltaLabel(forecast.predictedRemainingSavedSec)}`
+          : '';
+        this.popForecastEndsEl.textContent = `Ends ${formatFinishTime(forecast.predictedRemainingWallSec)}`;
+      } else {
+        this.popForecastEl.hidden = true;
+      }
+    }
+
+    this.syncInlineEta(state);
 
     if (this.controlsBody) {
       this.controlsBody.dataset.dimmed = state.enabled ? 'false' : 'true';
@@ -275,6 +380,7 @@ export class PlayerPill {
     }
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    this.removeInlineEta();
     this.host?.remove();
     this.host = null;
     this.pillBtn = null;
@@ -282,6 +388,10 @@ export class PlayerPill {
     this.rateSpan = null;
     this.toastEl = null;
     this.popoverEl = null;
+    this.popForecastEl = null;
+    this.popForecastRemEl = null;
+    this.popForecastDiffEl = null;
+    this.popForecastEndsEl = null;
     this.controlsBody = null;
     this.popWpmEl = null;
     this.popRange = null;
@@ -303,6 +413,7 @@ export function buildPillStateFromSettings(
   settings: TodayJrSettings,
   status: ControllerStatus,
   appliedRate: number,
+  forecast: DurationForecast | null = null,
 ): PillState {
   return {
     enabled: settings.enabled,
@@ -310,5 +421,7 @@ export function buildPillStateFromSettings(
     targetWpm: settings.targetWpm,
     appliedRate,
     silenceMode: settings.silenceMode,
+    forecast,
+    showPlayerTimeLeft: settings.showPlayerTimeLeft,
   };
 }

@@ -30,6 +30,7 @@ async function buildExtension() {
   // Copy popup and welcome static assets
   mkdirSync(resolve(DIST, 'popup'), { recursive: true });
   cpSync(resolve(ROOT, 'src/popup/popup.html'), resolve(DIST, 'popup/popup.html'));
+  cpSync(resolve(ROOT, 'src/popup/tokens.css'), resolve(DIST, 'popup/tokens.css'));
   cpSync(resolve(ROOT, 'src/popup/popup.css'), resolve(DIST, 'popup/popup.css'));
 
   mkdirSync(resolve(DIST, 'welcome'), { recursive: true });

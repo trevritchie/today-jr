@@ -51,6 +51,7 @@ export interface TodayJrSettings {
   silenceBoostSpeed: number;
   autoSkipMusic: boolean;
   showToolbarBadge: boolean;
+  showPlayerTimeLeft: boolean;
   fallbackSpeed: number;
   ignoredChannels: IgnoredChannel[];
   channelOverrides: ChannelOverride[];
@@ -73,6 +74,7 @@ export const DEFAULT_SETTINGS: TodayJrSettings = {
   silenceBoostSpeed: 2.2,
   autoSkipMusic: true,
   showToolbarBadge: false,
+  showPlayerTimeLeft: false,
   fallbackSpeed: 1.0,
   ignoredChannels: [],
   channelOverrides: [],
@@ -118,6 +120,33 @@ export interface ControllerTickResult {
   speakerWpm: number | null;
 }
 
+export interface DurationForecast {
+  videoDurationSec: number;
+  rawRemainingSec: number;
+  predictedRemainingWallSec: number;
+  predictedTotalWallSec: number;
+  predictedRemainingSavedSec: number;
+  predictedTotalSavedSec: number;
+  effectiveAverageRate: number;
+  isApproximate: boolean;
+}
+
+export interface DailySavingsBucket {
+  date: string;
+  savedSec: number;
+  watchedWallSec: number;
+  videosCount: number;
+}
+
+export interface LifetimeStats {
+  schemaVersion: number;
+  totalSavedSec: number;
+  totalWatchedWallSec: number;
+  totalVideos: number;
+  daily: DailySavingsBucket[];
+  updatedAt: number;
+}
+
 export interface VideoTelemetry {
   videoId: string | null;
   title: string;
@@ -129,6 +158,8 @@ export interface VideoTelemetry {
   appliedRate: number;
   targetWpm: number;
   timeSavedSec: number;
+  unsavedDeltaSec: number;
+  forecast: DurationForecast | null;
   hasCaptions: boolean;
   isPlaying: boolean;
   youtubeTheme?: UiTheme;
@@ -158,7 +189,14 @@ export type RuntimeMessage =
   | { type: 'TJ_UPDATE_BADGE'; text: string; active: boolean }
   | { type: 'TJ_GET_TELEMETRY' }
   | { type: 'TJ_CLEAR_MANUAL_OVERRIDE' }
-  | { type: 'TJ_COMMAND'; command: TodayJrCommand };
+  | { type: 'TJ_COMMAND'; command: TodayJrCommand }
+  | {
+      type: 'TJ_RECORD_TIME_SAVED';
+      deltaSavedSec: number;
+      deltaWatchedWallSec: number;
+      isNewVideo: boolean;
+    }
+  | { type: 'TJ_RESET_STATS' };
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -278,6 +316,10 @@ export function sanitizeSettings(partial?: Partial<TodayJrSettings> | null): Tod
       typeof input.showToolbarBadge === 'boolean'
         ? input.showToolbarBadge
         : DEFAULT_SETTINGS.showToolbarBadge,
+    showPlayerTimeLeft:
+      typeof input.showPlayerTimeLeft === 'boolean'
+        ? input.showPlayerTimeLeft
+        : DEFAULT_SETTINGS.showPlayerTimeLeft,
     fallbackSpeed,
     ignoredChannels,
     channelOverrides: Array.from(overrideMap.values()),

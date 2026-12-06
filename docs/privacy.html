@@ -70,11 +70,12 @@
       <ul>
         <li>
           <strong>Global settings</strong> (enabled state, target WPM, speed limits, Long Pauses mode,
-          Skip Speed, music bypass, and extension icon speed badge) are stored via <code>chrome.storage.sync</code>.
+          Skip Speed, music bypass, extension icon speed badge, and optional player-bar time left readout) are stored via <code>chrome.storage.sync</code>.
         </li>
         <li>
-          <strong>Per-channel rules</strong> (<code>This Channel</code> overrides and <code>Off</code> channels)
-          are stored locally on your device via <code>chrome.storage.local</code>.
+          <strong>Per-channel rules &amp; time-saved totals</strong> (<code>This Channel</code> overrides, <code>Off</code> channels,
+          and aggregate daily/lifetime time-saved counters in <code>todayJrStats</code>)
+          are stored locally on your device via <code>chrome.storage.local</code> with zero video titles, URLs, or watch history.
         </li>
       </ul>
 

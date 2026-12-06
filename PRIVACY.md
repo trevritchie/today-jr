@@ -17,8 +17,8 @@ Today Jr! **does not** collect, log, store remotely, sell, or share:
 
 Today Jr! stores only your extension preferences:
 
-- **Global settings** (enabled state, target WPM, min/max speed bounds, Long Pauses mode, Skip Speed, music bypass, and extension icon speed badge) are saved using `chrome.storage.sync`. If browser sync is enabled in your Chrome/Brave/Edge profile, your browser vendor syncs those preferences across your signed-in devices.
-- **Per-channel rules** (`This Channel` custom settings and `Off` channels) are saved locally on your device using `chrome.storage.local`.
+- **Global settings** (enabled state, target WPM, min/max speed bounds, Long Pauses mode, Skip Speed, music bypass, extension icon speed badge, and optional player-bar time left readout) are saved using `chrome.storage.sync`. If browser sync is enabled in your Chrome/Brave/Edge profile, your browser vendor syncs those preferences across your signed-in devices.
+- **Per-channel rules & time-saved totals** (`This Channel` custom settings, `Off` channels, and aggregate daily/lifetime time-saved counters in `todayJrStats`) are saved locally on your device using `chrome.storage.local` with zero video titles, URLs, or watch history.
 
 ## 3. Website Content Access (YouTube Only)
 

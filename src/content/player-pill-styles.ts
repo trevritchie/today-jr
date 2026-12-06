@@ -166,6 +166,42 @@ export const PILL_STYLES = `
     }
   }
 
+  .tj-pop-forecast {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 11px;
+    color: #aaaaaa;
+  }
+
+  .tj-pop-forecast-left {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .tj-pop-rem {
+    color: #f1f1f1;
+    font-weight: 700;
+  }
+
+  .tj-pop-diff {
+    color: #ff708a;
+    font-weight: 600;
+  }
+
+  .tj-pop-ends {
+    color: #aaaaaa;
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
   .tj-controls-body {
     display: flex;
     flex-direction: column;

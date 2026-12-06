@@ -47,7 +47,16 @@ async function buildPillPreviewBundle() {
       onSelectSilenceMode: () => {},
     });
 
-    const state = buildPillStateFromSettings(settings, 'speaking', 1.65);
+    const state = buildPillStateFromSettings(settings, 'speaking', 1.65, {
+      videoDurationSec: 862,
+      rawRemainingSec: 604,
+      predictedRemainingWallSec: 366,
+      predictedTotalWallSec: 522,
+      predictedRemainingSavedSec: 238,
+      predictedTotalSavedSec: 340,
+      effectiveAverageRate: 1.65,
+      isApproximate: false,
+    });
     pill.ensureMounted();
     pill.update(state);
     pill.renderSyncForTest();
@@ -121,7 +130,7 @@ function buildStoreShellHtml({ headline, subhead, bodyHtml, width, height }) {
         border: 1px solid rgba(255, 255, 255, 0.14);
         box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
         background: #0f0f0f;
-        transform: scale(0.75);
+        transform: scale(0.65);
         transform-origin: top center;
       }
       .popup-frame.light {
@@ -132,7 +141,7 @@ function buildStoreShellHtml({ headline, subhead, bodyHtml, width, height }) {
         display: block;
         border: none;
         width: 356px;
-        height: 830px;
+        height: 980px;
         overflow: hidden;
       }
     </style>
@@ -338,10 +347,10 @@ function buildMarqueePromoHtml() {
         overflow: hidden;
         border: 1px solid rgba(255, 255, 255, 0.16);
         box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78);
-        transform: scale(0.64);
+        transform: scale(0.5);
         transform-origin: center right;
       }
-      .preview iframe { width: 356px; height: 745px; border: none; display: block; overflow: hidden; }
+      .preview iframe { width: 356px; height: 980px; border: none; display: block; overflow: hidden; }
     </style>
   </head>
   <body>
@@ -369,11 +378,12 @@ function buildMarqueePromoHtml() {
 </html>`;
 }
 
-function buildChromeMockScript(initialSettings, telemetry) {
+function buildChromeMockScript(initialSettings, telemetry, stats) {
   return `
     (() => {
       const stored = ${JSON.stringify(initialSettings)};
       const telemetry = ${JSON.stringify(telemetry)};
+      const stats = ${JSON.stringify(stats)};
       window.chrome = {
         storage: {
           sync: { get: async () => ({ todayJrSettings: stored }), set: async () => {} },
@@ -384,6 +394,7 @@ function buildChromeMockScript(initialSettings, telemetry) {
                 channelOverrides: stored.channelOverrides || [],
                 ignoredChannels: stored.ignoredChannels || [],
               },
+              todayJrStats: stats,
             }),
             set: async () => {},
           },
@@ -423,6 +434,23 @@ async function main() {
   mkdirSync(DOCS_ASSETS_DIR, { recursive: true });
 
   const pillBundle = await buildPillPreviewBundle();
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const prevDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const prevKey = `${prevDay.getFullYear()}-${pad(prevDay.getMonth() + 1)}-${pad(prevDay.getDate())}`;
+  const mockStats = {
+    schemaVersion: 1,
+    totalSavedSec: 52200,
+    totalWatchedWallSec: 124500,
+    totalVideos: 42,
+    daily: [
+      { date: prevKey, savedSec: 6660, watchedWallSec: 15800, videosCount: 6 },
+      { date: todayKey, savedSec: 1428, watchedWallSec: 3420, videosCount: 2 },
+    ],
+    updatedAt: now.getTime(),
+  };
+
   const baseSettings = {
     schemaVersion: 2,
     enabled: true,
@@ -433,6 +461,7 @@ async function main() {
     silenceBoostSpeed: 2.2,
     autoSkipMusic: true,
     showToolbarBadge: false,
+    showPlayerTimeLeft: false,
     fallbackSpeed: 1.0,
     ignoredChannels: [],
     channelOverrides: [],
@@ -448,14 +477,33 @@ async function main() {
     appliedRate: 1.34,
     targetWpm: 190,
     timeSavedSec: 134,
+    unsavedDeltaSec: 12,
+    forecast: {
+      videoDurationSec: 862,
+      rawRemainingSec: 604,
+      predictedRemainingWallSec: 451,
+      predictedTotalWallSec: 643,
+      predictedRemainingSavedSec: 153,
+      predictedTotalSavedSec: 219,
+      effectiveAverageRate: 1.34,
+      isApproximate: false,
+    },
     hasCaptions: true,
     isPlaying: true,
     youtubeTheme: 'dark',
   };
 
   const mocks = {
-    dark: buildChromeMockScript(baseSettings, { ...liveTelemetry, youtubeTheme: 'dark' }),
-    light: buildChromeMockScript(baseSettings, { ...liveTelemetry, youtubeTheme: 'light' }),
+    dark: buildChromeMockScript(
+      baseSettings,
+      { ...liveTelemetry, youtubeTheme: 'dark' },
+      mockStats,
+    ),
+    light: buildChromeMockScript(
+      baseSettings,
+      { ...liveTelemetry, youtubeTheme: 'light' },
+      mockStats,
+    ),
     custom: buildChromeMockScript(
       {
         ...baseSettings,
@@ -473,6 +521,7 @@ async function main() {
         ],
       },
       { ...liveTelemetry, targetWpm: 205, youtubeTheme: 'dark' },
+      mockStats,
     ),
     boost: buildChromeMockScript(
       {
@@ -483,7 +532,23 @@ async function main() {
         silenceMode: 'boost',
         silenceBoostSpeed: 2.25,
       },
-      { ...liveTelemetry, status: 'silence_boost', appliedRate: 2.25, targetWpm: 235 },
+      {
+        ...liveTelemetry,
+        status: 'silence_boost',
+        appliedRate: 2.25,
+        targetWpm: 235,
+        forecast: {
+          videoDurationSec: 862,
+          rawRemainingSec: 604,
+          predictedRemainingWallSec: 339,
+          predictedTotalWallSec: 484,
+          predictedRemainingSavedSec: 265,
+          predictedTotalSavedSec: 378,
+          effectiveAverageRate: 1.78,
+          isApproximate: false,
+        },
+      },
+      mockStats,
     ),
   };
 

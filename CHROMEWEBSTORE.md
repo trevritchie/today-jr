@@ -18,6 +18,8 @@ Whether a lecturer speaks slowly or a podcast switches between slow and rapid gu
 Key features:
 
 - Adaptive Words-Per-Minute pacing: speeds up slow talkers and gently slows rapid speakers so every voice lands at your target pace
+- Predicted Adjusted Duration & Finish Time: simulates remaining video time and exact finish clock time live as you tune WPM or Long Pauses
+- Local Time-Saved Stats: tracks Today, 7 Days, and All-Time hours saved privately on your device with zero watch history
 - Research-backed 190 WPM default: keeps focus locked without cognitive overload, with a one-click reset pill whenever you experiment
 - 4 science-backed presets: 155 (Relaxed), 190 (Optimal), 235 (Brisk), and 270 (Rapid), plus fine +/-5 and +/-10 WPM controls
 - Unified Speed Limits slider: defaults to 0.50x to 2.50x and adjusts anywhere from 0.10x to 4.00x
@@ -96,9 +98,9 @@ Automatically adjusts YouTube playback speed to keep speech at the user's chosen
 
 ## 4. Microsoft Edge Add-ons Submission Notes
 
-Microsoft Edge Add-ons accepts the exact same MV3 package (`today-jr-v1.0.1.zip`) and the same `1280x800` screenshots / `440x280` & `1400x560` promotional tiles:
+Microsoft Edge Add-ons accepts the exact same MV3 package (`today-jr-v1.1.0.zip`) and the same `1280x800` screenshots / `440x280` & `1400x560` promotional tiles:
 
 1. Sign in to **Microsoft Partner Center** -> **Edge Add-ons** -> **New extension**.
-2. Upload `today-jr-v1.0.1.zip`.
+2. Upload `today-jr-v1.1.0.zip`.
 3. Reuse the Name, Short Description, Detailed Description, Category (**Productivity**), Homepage URL, Privacy Policy URL, and Support URL above.
 4. In **Notes for certification**, note: _"All caption parsing and playback speed calculations run 100% locally on `https://www.youtube.com/*` watch pages with zero external servers or telemetry."_

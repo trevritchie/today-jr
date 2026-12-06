@@ -153,7 +153,7 @@ KEY BENEFITS & FEATURES
 • Flexible Speed Limits (0.10x to 4.00x) - Defaults to 0.50x–2.50x and lets you adjust anywhere from 0.10x to 4.00x on one intuitive range slider.
 • Long Pauses & Skip Dead Air - Preserves natural conversational breaths, stays steady across short transitions, and lets you choose whether pauses over 3 seconds return to 1.0x, hold speed, or skip dead air while braking smoothly before the next spoken word.
 • Automatic Music & Ad Respect - Plays music videos and musical interludes at 1.0x, leaves ads untouched, and never fights YouTube's hold-for-2x gesture or manual speed overrides.
-• Fullscreen Player Bar Controls - Middle-click the compact speed/WPM pill to toggle on/off, scroll your mouse wheel on the badge to nudge pace by ±5 wpm, or click to open the quick menu right inside fullscreen YouTube.
+• Compact YouTube Player Pill, Forecast & Lifetime Time Saved - Tune presets or scroll ±5 wpm without leaving fullscreen, see predicted adjusted time remaining and finish clock time live, and watch your Today, 7-Day, and All-Time hours saved add up privately.
 • Per-Channel Controls & Time Saved - Set Global pace, customize This Channel, or turn Today Jr! Off for favorite creators and track how much time you've saved.
 
 HOW TO USE

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>Today Jr! - YouTube WPM Speed Control</title>
+    <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
@@ -169,6 +170,14 @@
               </div>
             </div>
 
+            <div id="forecastRow" class="forecast-row" hidden>
+              <span class="forecast-left">
+                <strong id="remainingAdjustedVal">0:00</strong> left
+                <span class="forecast-diff" id="remainingDiffVal"></span>
+              </span>
+              <span class="forecast-ends" id="finishTimeVal"></span>
+            </div>
+
             <div id="manualOverrideBar" class="override-bar" hidden>
               <span>Manual playback speed active</span>
               <button type="button" class="inline-cta" id="resumeAutoBtn">Resume Auto Pace</button>
@@ -280,6 +289,19 @@
               <span class="switch-track"></span>
             </span>
           </div>
+
+          <div class="switch-row">
+            <label for="showPlayerTimeLeftCheck" class="switch-copy">
+              <span class="section-label">Show Time Left on Player Bar</span>
+              <span class="sub-caption"
+                >Displays adjusted time remaining beside YouTube's timestamp</span
+              >
+            </label>
+            <span class="switch switch-sm">
+              <input type="checkbox" id="showPlayerTimeLeftCheck" />
+              <span class="switch-track"></span>
+            </span>
+          </div>
         </section>
 
         <section class="sheet-section" data-scope="channel">
@@ -326,6 +348,33 @@
           </p>
         </section>
       </div>
+
+      <section class="stats-bar" id="lifetimeStatsBar" aria-label="Time saved statistics">
+        <div class="stats-items">
+          <div class="stats-item">
+            <span class="stats-val" id="statTodayVal">0s</span>
+            <span class="stats-lbl">Today</span>
+          </div>
+          <div class="stats-item">
+            <span class="stats-val" id="statWeekVal">0s</span>
+            <span class="stats-lbl">7 Days</span>
+          </div>
+          <div class="stats-item">
+            <span class="stats-val accent" id="statAllTimeVal">0s</span>
+            <span class="stats-lbl" id="statAllTimeLbl">All-Time</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="stats-reset-btn"
+          id="resetStatsBtn"
+          data-confirming="false"
+          aria-label="Reset saved time statistics"
+          hidden
+        >
+          Reset
+        </button>
+      </section>
 
       <footer class="footer">
         <span class="shortcut" id="shortcutToggleWrap"><kbd>Alt+Shift+J</kbd> Toggle</span>

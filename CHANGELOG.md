@@ -4,6 +4,14 @@ All notable changes to **Today Jr! - YouTube WPM Speed Control** will be documen
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-06
+
+### Added
+
+- **Predicted Adjusted Duration & Finish Time (`src/core/duration-predictor.ts`):** Simulates each video's caption timeline under active WPM, speed bounds, music `1.0x`, and Long Pauses settings using bounded O(1)-queried lookup tables to show live remaining watch time, projected delta, and finish clock time in the popup and player pill popover.
+- **Opt-In Player Timestamp Readout (`showPlayerTimeLeft`):** Off-by-default setting that renders adjusted remaining time beside YouTube's native timestamp inside `.ytp-time-display` (hidden on narrow players, ads, and music).
+- **Persistent Lifetime & Rolling Time-Saved Stats (`src/shared/stats-store.ts`):** Persists Today, 7 Days, and All-Time savings plus completed video counts in `chrome.storage.local` via a serialized background service worker queue, storing numeric `YYYY-MM-DD` buckets with zero video titles, URLs, or watch history, alongside a two-click inline Reset control.
+
 ## [1.0.1] - 2026-12-06
 
 ### Fixed
