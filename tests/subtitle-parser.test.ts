@@ -25,6 +25,12 @@ describe('subtitle timestamp & markup helpers', () => {
       stripSubtitleMarkup('<v Speaker>Hello<br/>&amp; <i>welcome</i> &#39;all&#39;!</v>'),
     ).toBe("Hello & welcome 'all'!");
   });
+
+  it('guards out-of-range and surrogate numeric entities without throwing RangeError', () => {
+    expect(stripSubtitleMarkup('Bad &#9999999; and &#xFFFFFF; and &#xD800; plus &#65;!')).toBe(
+      'Bad &#9999999; and &#xFFFFFF; and &#xD800; plus A!',
+    );
+  });
 });
 
 describe('multi-format subtitle parsers', () => {

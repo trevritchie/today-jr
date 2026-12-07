@@ -9,7 +9,7 @@ import {
   formatFinishTime,
   formatSavedDeltaLabel,
   formatShortStat,
-} from '../core/duration-predictor';
+} from '../core/time-format';
 import { ControllerStatus, LifetimeStats, TodayJrSettings, VideoTelemetry } from '../core/types';
 import {
   describeSilenceMode,

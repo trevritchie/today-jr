@@ -82,4 +82,26 @@ describe('searchTranscript', () => {
 
     expect(searchTranscript(timeline, '   ')).toEqual({ totalMatches: 0, hits: [] });
   });
+
+  it('matches accented Latin and non-Latin Unicode tokens accurately', () => {
+    const unicodeTimeline = parseJson3Transcript({
+      events: [
+        {
+          tStartMs: 1000,
+          dDurationMs: 4000,
+          segs: [
+            { utf8: 'Café', tOffsetMs: 0 },
+            { utf8: 'über', tOffsetMs: 600 },
+            { utf8: 'привет,', tOffsetMs: 1200 },
+            { utf8: '東京!', tOffsetMs: 1800 },
+          ],
+        },
+      ],
+    });
+
+    expect(searchTranscript(unicodeTimeline, 'café').totalMatches).toBe(1);
+    expect(searchTranscript(unicodeTimeline, 'über').totalMatches).toBe(1);
+    expect(searchTranscript(unicodeTimeline, 'привет').totalMatches).toBe(1);
+    expect(searchTranscript(unicodeTimeline, '東京').totalMatches).toBe(1);
+  });
 });

@@ -136,4 +136,26 @@ describe('computeSuggestedFitChips & solveTargetWpmForDuration', () => {
     expect(impossiblySlow!.clamped).toBe('slow');
     expect(impossiblySlow!.targetWpm).toBe(80);
   });
+
+  it('solves accurately late in long videos using bounded [startTimeSec, duration] simulation', () => {
+    const events = [];
+    for (let t = 0; t < 3600; t += 10) {
+      events.push({
+        tStartMs: t * 1000,
+        dDurationMs: 10000,
+        segs: Array.from({ length: 22 }, (_, i) => ({
+          utf8: `w${i} `,
+          tOffsetMs: i * 440,
+        })),
+      });
+    }
+    const longTimeline = parseJson3Transcript({ events });
+    const settings: TodayJrSettings = { ...DEFAULT_SETTINGS, minSpeed: 0.6, maxSpeed: 2.5 };
+
+    // At t = 3000s (600s raw left), request 420s remaining wall time
+    const lateSolved = solveTargetWpmForDuration(longTimeline, 3600, 3000, settings, 420);
+    expect(lateSolved).not.toBeNull();
+    expect(lateSolved!.clamped).toBeNull();
+    expect(Math.abs(lateSolved!.predictedRemainingWallSec - 420)).toBeLessThanOrEqual(3);
+  });
 });

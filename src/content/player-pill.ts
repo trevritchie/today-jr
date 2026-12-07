@@ -1,8 +1,4 @@
-import {
-  formatClockRemaining,
-  formatFinishTime,
-  formatSavedDeltaLabel,
-} from '../core/duration-predictor';
+import { formatClockRemaining, formatFinishTime, formatSavedDeltaLabel } from '../core/time-format';
 import {
   clamp,
   ControllerStatus,

@@ -1,11 +1,12 @@
 import {
   appendPhraseCueWords,
+  appendTimedWordSlots,
   buildTimelineFromRawWords,
-  computeEffectiveWordWeight,
   detectNonSpeechKind,
   extractSpokenWords,
   ParseTranscriptMeta,
   RawWordInput,
+  TimedWordSlot,
 } from './transcript-parser';
 import { clamp, NonSpeechSpan, TranscriptTimeline } from './types';
 
@@ -15,7 +16,8 @@ export interface CueLike {
   text: string;
 }
 
-const VTT_INLINE_TIMESTAMP_RE = /<((?:\d+:)?[0-5]?\d:[0-5]?\d(?:[.,]\d{1,3})?)>/g;
+const VTT_INLINE_TIMESTAMP_PATTERN = '<((?:\\d+:)?[0-5]?\\d:[0-5]?\\d(?:[.,]\\d{1,3})?)>';
+const XML_ATTR_RE_CACHE = new Map<string, RegExp>();
 const NAMED_ENTITIES: Record<string, string> = {
   amp: '&',
   lt: '<',
@@ -29,15 +31,20 @@ function normalizeNewlines(raw: string): string {
   return raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 }
 
+function decodeCodePointEntity(cp: number, full: string): string {
+  if (!Number.isFinite(cp) || cp <= 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+    return full;
+  }
+  return String.fromCodePoint(cp);
+}
+
 function decodeEntities(text: string): string {
   return text.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (full, code: string) => {
     if (code.startsWith('#x') || code.startsWith('#X')) {
-      const cp = Number.parseInt(code.slice(2), 16);
-      return Number.isFinite(cp) && cp > 0 ? String.fromCodePoint(cp) : full;
+      return decodeCodePointEntity(Number.parseInt(code.slice(2), 16), full);
     }
     if (code.startsWith('#')) {
-      const cp = Number.parseInt(code.slice(1), 10);
-      return Number.isFinite(cp) && cp > 0 ? String.fromCodePoint(cp) : full;
+      return decodeCodePointEntity(Number.parseInt(code.slice(1), 10), full);
     }
     return NAMED_ENTITIES[code.toLowerCase()] ?? full;
   });
@@ -47,10 +54,11 @@ function decodeEntities(text: string): string {
  * Strips WebVTT, SRT, SSA/ASS, and TTML markup while preserving spoken whitespace cleanly.
  */
 export function stripSubtitleMarkup(text: string): string {
+  const inlineTimestampRe = new RegExp(VTT_INLINE_TIMESTAMP_PATTERN, 'g');
   const withoutTags = text
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/\{\\?[^}]+\}/g, ' ')
-    .replace(VTT_INLINE_TIMESTAMP_RE, ' ')
+    .replace(inlineTimestampRe, ' ')
     .replace(/<[^>]+>/g, ' ');
   return decodeEntities(withoutTags).replace(/\s+/g, ' ').trim();
 }
@@ -125,8 +133,8 @@ function appendWebVttKaraokeCue(
   endSec: number,
   cueBody: string,
 ): boolean {
-  VTT_INLINE_TIMESTAMP_RE.lastIndex = 0;
-  const matches = Array.from(cueBody.matchAll(VTT_INLINE_TIMESTAMP_RE));
+  const inlineTimestampRe = new RegExp(VTT_INLINE_TIMESTAMP_PATTERN, 'g');
+  const matches = Array.from(cueBody.matchAll(inlineTimestampRe));
   if (matches.length === 0) return false;
 
   const cleanFullText = stripSubtitleMarkup(cueBody);
@@ -139,7 +147,7 @@ function appendWebVttKaraokeCue(
     });
   }
 
-  const slots: Array<{ words: string[]; startSec: number }> = [];
+  const slots: TimedWordSlot[] = [];
   let cursor = 0;
   let currentSlotStart = startSec;
 
@@ -163,23 +171,7 @@ function appendWebVttKaraokeCue(
     slots.push({ words: tailWords, startSec: currentSlotStart });
   }
 
-  for (let i = 0; i < slots.length; i += 1) {
-    const slot = slots[i];
-    const nextStart = i + 1 < slots.length ? slots[i + 1].startSec : endSec;
-    const slotSpan = clamp(nextStart - slot.startSec, 0.12, 0.75 * slot.words.length);
-    const perWordDur = slotSpan / slot.words.length;
-
-    for (let wIdx = 0; wIdx < slot.words.length; wIdx += 1) {
-      const text = slot.words[wIdx];
-      const wStart = slot.startSec + wIdx * perWordDur;
-      rawWords.push({
-        text,
-        effectiveWords: computeEffectiveWordWeight(text),
-        startSec: wStart,
-        explicitEndSec: slot.words.length > 1 ? wStart + perWordDur : undefined,
-      });
-    }
-  }
+  appendTimedWordSlots(rawWords, slots, endSec);
 
   return slots.length > 0;
 }
@@ -260,7 +252,11 @@ export function parseSrt(srtText: string, meta: ParseTranscriptMeta = {}): Trans
 }
 
 function readXmlAttr(attrs: string, name: string): string | null {
-  const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i');
+  let re = XML_ATTR_RE_CACHE.get(name);
+  if (!re) {
+    re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i');
+    XML_ATTR_RE_CACHE.set(name, re);
+  }
   const m = re.exec(attrs);
   return m ? (m[1] ?? m[2] ?? null) : null;
 }

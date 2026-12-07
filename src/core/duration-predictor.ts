@@ -1,13 +1,27 @@
 import { SpeedController } from './speed-controller';
 import { clamp, DurationForecast, TodayJrSettings, TranscriptTimeline } from './types';
 
+export {
+  formatClockRemaining,
+  formatCompactSaved,
+  formatFinishTime,
+  formatSavedDeltaLabel,
+  formatShortStat,
+} from './time-format';
+
 const MAX_FORECAST_BUCKETS = 3600;
 
 export interface DurationForecastTable {
+  startTimeSec: number;
   videoDurationSec: number;
   stepSec: number;
   numBuckets: number;
   cumWallSec: Float64Array;
+}
+
+export interface ForecastBuildOptions {
+  startTimeSec?: number;
+  maxBuckets?: number;
 }
 
 /**
@@ -18,6 +32,7 @@ export function buildDurationForecastTable(
   timeline: TranscriptTimeline | null,
   videoDurationSec: number,
   settings: TodayJrSettings,
+  options?: ForecastBuildOptions,
 ): DurationForecastTable | null {
   if (
     !timeline ||
@@ -28,8 +43,19 @@ export function buildDurationForecastTable(
     return null;
   }
 
-  const numBuckets = Math.min(MAX_FORECAST_BUCKETS, Math.max(1, Math.ceil(videoDurationSec)));
-  const stepSec = videoDurationSec / numBuckets;
+  const rawStart =
+    typeof options?.startTimeSec === 'number' && Number.isFinite(options.startTimeSec)
+      ? options.startTimeSec
+      : 0;
+  const startTimeSec = clamp(rawStart, 0, Math.max(0, videoDurationSec - 0.1));
+  const spanSec = videoDurationSec - startTimeSec;
+  const bucketCap = clamp(
+    Math.round(options?.maxBuckets ?? MAX_FORECAST_BUCKETS),
+    1,
+    MAX_FORECAST_BUCKETS,
+  );
+  const numBuckets = Math.min(bucketCap, Math.max(1, Math.ceil(spanSec)));
+  const stepSec = spanSec / numBuckets;
   const cumWallSec = new Float64Array(numBuckets + 1);
 
   const sim = new SpeedController({ ...settings, enabled: true });
@@ -37,15 +63,16 @@ export function buildDurationForecastTable(
 
   let prevRate = 1.0;
   for (let i = 0; i < numBuckets; i += 1) {
-    const tMid = (i + 0.5) * stepSec;
+    const tMid = startTimeSec + (i + 0.5) * stepSec;
     const estDtWall = stepSec / Math.max(0.1, prevRate);
-    const tick = i === 0 ? sim.onSeek(tMid) : sim.tick(tMid, Math.min(1.0, estDtWall));
+    const tick = i === 0 ? sim.onSeek(tMid) : sim.tick(tMid, estDtWall);
     const rate = clamp(tick.appliedRate, 0.1, 4.0);
     prevRate = rate;
     cumWallSec[i + 1] = cumWallSec[i] + stepSec / rate;
   }
 
   return {
+    startTimeSec,
     videoDurationSec,
     stepSec,
     numBuckets,
@@ -60,9 +87,9 @@ export function queryDurationForecast(
   table: DurationForecastTable,
   currentTimeSec: number,
 ): DurationForecast {
-  const safeTime = Number.isFinite(currentTimeSec) ? currentTimeSec : 0;
-  const t = clamp(safeTime, 0, table.videoDurationSec);
-  const exactBucket = t / table.stepSec;
+  const safeTime = Number.isFinite(currentTimeSec) ? currentTimeSec : table.startTimeSec;
+  const t = clamp(safeTime, table.startTimeSec, table.videoDurationSec);
+  const exactBucket = (t - table.startTimeSec) / table.stepSec;
   const loIdx = clamp(Math.floor(exactBucket), 0, table.numBuckets);
   const hiIdx = Math.min(table.numBuckets, loIdx + 1);
   const frac = clamp(exactBucket - loIdx, 0, 1);
@@ -81,7 +108,9 @@ export function queryDurationForecast(
     predictedRemainingSavedSec: rawRemainingSec - predictedRemainingWallSec,
     predictedTotalSavedSec: table.videoDurationSec - predictedTotalWallSec,
     effectiveAverageRate:
-      predictedTotalWallSec > 0 ? table.videoDurationSec / predictedTotalWallSec : 1.0,
+      predictedTotalWallSec > 0
+        ? (table.videoDurationSec - table.startTimeSec) / predictedTotalWallSec
+        : 1.0,
     isApproximate: false,
   };
 }
@@ -124,80 +153,5 @@ export function buildConstantRateForecast(
 
 /**
  * Formats seconds as a playback clock (`10:42` or `1:04:18`).
+ * Time format helpers live in `src/core/time-format.ts` and are re-exported above.
  */
-export function formatClockRemaining(sec: number): string {
-  const abs = Math.max(0, Math.round(Number.isFinite(sec) ? sec : 0));
-  const hrs = Math.floor(abs / 3600);
-  const mins = Math.floor((abs % 3600) / 60);
-  const remSec = abs % 60;
-  if (hrs > 0) {
-    return `${hrs}:${String(mins).padStart(2, '0')}:${String(remSec).padStart(2, '0')}`;
-  }
-  return `${mins}:${String(remSec).padStart(2, '0')}`;
-}
-
-/**
- * Formats a compact duration delta (`45s`, `3m 33s`, `1h 42m`), preserving sign.
- */
-export function formatCompactSaved(sec: number): string {
-  const safe = Number.isFinite(sec) ? sec : 0;
-  const sign = safe < 0 ? '-' : '';
-  const abs = Math.abs(Math.round(safe));
-  if (abs < 60) return `${sign}${abs}s`;
-  if (abs < 3600) {
-    const mins = Math.floor(abs / 60);
-    const rem = abs % 60;
-    return rem === 0 ? `${sign}${mins}m` : `${sign}${mins}m ${rem}s`;
-  }
-  const totalMins = Math.round(abs / 60);
-  const hrs = Math.floor(totalMins / 60);
-  const mins = totalMins % 60;
-  return mins === 0 ? `${sign}${hrs}h` : `${sign}${hrs}h ${mins}m`;
-}
-
-/**
- * Formats cumulative time saved for the compact popup stats bar (`24m`, `2h 15m`, `14.5h`).
- */
-export function formatShortStat(sec: number): string {
-  const safe = Number.isFinite(sec) ? sec : 0;
-  const sign = safe < 0 ? '-' : '';
-  const abs = Math.abs(Math.round(safe));
-  if (abs < 60) return `${sign}${abs}s`;
-  if (abs < 600) {
-    const mins = Math.floor(abs / 60);
-    const rem = abs % 60;
-    return rem === 0 ? `${sign}${mins}m` : `${sign}${mins}m ${rem}s`;
-  }
-  if (abs < 3600) {
-    return `${sign}${Math.round(abs / 60)}m`;
-  }
-  if (abs < 36000) {
-    const totalMins = Math.round(abs / 60);
-    const hrs = Math.floor(totalMins / 60);
-    const mins = totalMins % 60;
-    return mins === 0 ? `${sign}${hrs}h` : `${sign}${hrs}h ${mins}m`;
-  }
-  const hoursStr = (abs / 3600).toFixed(1).replace(/\.0$/, '');
-  return `${sign}${hoursStr}h`;
-}
-
-/**
- * Formats remaining time saved/added relative to 1.0x (`-3m 33s` saved or `+1m 10s` slowed).
- */
-export function formatSavedDeltaLabel(savedSec: number): string {
-  if (!Number.isFinite(savedSec)) return '0s';
-  if (savedSec >= 1) return `-${formatCompactSaved(savedSec)}`;
-  if (savedSec <= -1) return `+${formatCompactSaved(Math.abs(savedSec))}`;
-  return '0s';
-}
-
-/**
- * Formats projected finish wall-clock time (`1:31 PM`).
- */
-export function formatFinishTime(remainingWallSec: number, nowMs = Date.now()): string {
-  const safeRem = Number.isFinite(remainingWallSec) ? Math.max(0, remainingWallSec) : 0;
-  return new Date(nowMs + safeRem * 1000).toLocaleTimeString([], {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}

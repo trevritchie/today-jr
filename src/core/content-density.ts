@@ -21,7 +21,6 @@ const TECH_SEPARATOR_RE = /[a-z0-9](?:\/|::|\.)[a-z0-9]/i;
 const MATH_PARENS_RE = /^[a-z]\([a-z0-9+\-*\s]+\)$/i;
 const GENUINE_ACRONYM_RE = /^(?:[A-Z]{2,6}s?|[A-Z]{2,}[0-9]+)$/;
 const ALPHA_WORD_RE = /^[a-z]+$/;
-const HAS_UPPER_ALPHA_RE = /[A-Z]/;
 const HAS_LOWER_ALPHA_RE = /[a-z]/;
 
 const VOCAL_FILLERS = new Set([
@@ -232,7 +231,7 @@ function detectMostlyAllCaps(timeline: TranscriptTimeline): boolean {
   let allCapsCount = 0;
   for (const w of timeline.words) {
     const clean = w.text.replace(EDGE_ALPHA_PUNCT_RE, '');
-    if (clean.length < 3 || !HAS_UPPER_ALPHA_RE.test(clean)) continue;
+    if (clean.length < 3) continue;
     if (/^[A-Za-z]+$/.test(clean)) {
       longAlphaCount += 1;
       if (!HAS_LOWER_ALPHA_RE.test(clean)) {
@@ -240,7 +239,21 @@ function detectMostlyAllCaps(timeline: TranscriptTimeline): boolean {
       }
     }
   }
-  return longAlphaCount >= 6 && allCapsCount / longAlphaCount > 0.45;
+  return longAlphaCount >= 6 && allCapsCount / longAlphaCount > 0.65;
+}
+
+/**
+ * Returns the effective word weight of a token after optional filler-word discounting.
+ */
+export function computeFillerWordWeight(
+  effectiveWords: number,
+  fillerFactor: number,
+  discountFillers: boolean,
+): number {
+  if (!discountFillers || fillerFactor >= 1.0) {
+    return effectiveWords;
+  }
+  return Math.min(effectiveWords, 1.0) * fillerFactor;
 }
 
 function scoreTechnicalToken(rawText: string, norm: string, isMostlyAllCaps: boolean): number {

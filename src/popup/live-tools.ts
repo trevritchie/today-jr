@@ -1,4 +1,4 @@
-import { formatClockRemaining } from '../core/duration-predictor';
+import { formatClockRemaining } from '../core/time-format';
 import { computeSuggestedFitChips, parseTargetTimeInput } from '../core/target-time';
 import {
   FitToTimeResult,

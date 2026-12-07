@@ -1,9 +1,9 @@
-import { formatClockRemaining } from './duration-predictor';
+import { formatClockRemaining } from './time-format';
 import { TranscriptSearchHit, TranscriptSearchResult, TranscriptTimeline } from './types';
 
 const CURLY_APOSTROPHE_RE = /[\u2018\u2019\u201B]/g;
 const DASH_VARIANT_RE = /[\u2010-\u2015]/g;
-const EDGE_PUNCT_RE = /^[^a-z0-9]+|[^a-z0-9]+$/gi;
+const EDGE_PUNCT_RE = /^[^\p{L}\p{N}\p{M}]+|[^\p{L}\p{N}\p{M}]+$/gu;
 const INTERNAL_PUNCT_RE = /['-]/g;
 
 interface IndexedTranscript {

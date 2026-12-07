@@ -1,8 +1,5 @@
-import {
-  buildDurationForecastTable,
-  formatCompactSaved,
-  queryDurationForecast,
-} from './duration-predictor';
+import { buildDurationForecastTable, queryDurationForecast } from './duration-predictor';
+import { formatCompactSaved } from './time-format';
 import { FitToTimeResult, TodayJrSettings, TranscriptTimeline } from './types';
 
 export type TargetTimeParseResult =
@@ -212,12 +209,18 @@ export function solveTargetWpmForDuration(
     return null;
   }
 
+  const simStartSec = Math.max(0, currentTimeSec);
   const evalWpm = (wpm: number): number => {
-    const table = buildDurationForecastTable(timeline, videoDurationSec, {
-      ...baseSettings,
-      enabled: true,
-      targetWpm: wpm,
-    });
+    const table = buildDurationForecastTable(
+      timeline,
+      videoDurationSec,
+      {
+        ...baseSettings,
+        enabled: true,
+        targetWpm: wpm,
+      },
+      { startTimeSec: simStartSec, maxBuckets: 600 },
+    );
     if (!table) return Math.max(0, videoDurationSec - currentTimeSec);
     return queryDurationForecast(table, currentTimeSec).predictedRemainingWallSec;
   };
@@ -249,17 +252,20 @@ export function solveTargetWpmForDuration(
 
   let lo = 80;
   let hi = 450;
+  let loSec = slowestSec;
+  let hiSec = fastestSec;
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
-    if (evalWpm(mid) > goal) {
+    const midSec = evalWpm(mid);
+    if (midSec > goal) {
       lo = mid;
+      loSec = midSec;
     } else {
       hi = mid;
+      hiSec = midSec;
     }
   }
 
-  const loSec = evalWpm(lo);
-  const hiSec = evalWpm(hi);
   const pickLo = Math.abs(loSec - goal) <= Math.abs(hiSec - goal);
 
   return {

@@ -155,4 +155,45 @@ describe('content-density classification and window adjustments', () => {
     expect(idx.isMostlyAllCaps).toBe(true);
     expect(Array.from(idx.densityScore).every((s) => s === 0)).toBe(true);
   });
+
+  it('keeps acronym scoring active on mixed-case YouTube ASR lectures with many lowercase words and >= 6 acronyms', () => {
+    const asrLecture = makeTimelineFromWords([
+      'in',
+      'this',
+      'lecture',
+      'we',
+      'explain',
+      'how',
+      'your',
+      'API',
+      'sends',
+      'JSON',
+      'over',
+      'HTTP',
+      'into',
+      'the',
+      'SQL',
+      'store',
+      'while',
+      'the',
+      'CPU',
+      'and',
+      'GPU',
+      'share',
+      'work',
+      'across',
+      'TCP',
+      'and',
+      'TLS',
+      'with',
+      'minimal',
+      'latency.',
+    ]);
+    const idx = getContentDensityIndex(asrLecture);
+    expect(idx.isMostlyAllCaps).toBe(false);
+    // API (7), JSON (9), HTTP (11), SQL (14), CPU (18), GPU (20), TCP (24), TLS (26)
+    expect(idx.densityScore[7]).toBeCloseTo(0.85, 2);
+    expect(idx.densityScore[14]).toBeCloseTo(0.85, 2);
+    expect(idx.densityScore[26]).toBeCloseTo(0.85, 2);
+  });
 });

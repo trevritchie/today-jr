@@ -215,6 +215,39 @@ function computeWholeTimelineAverageWpm(words: WordToken[]): number {
   return Math.round((totalEffectiveWords / totalActiveSec) * 60);
 }
 
+export interface TimedWordSlot {
+  words: string[];
+  startSec: number;
+}
+
+/**
+ * Appends evenly-interpolated timed word tokens across sequential spoken slots within a cue.
+ */
+export function appendTimedWordSlots(
+  rawWords: RawWordInput[],
+  slots: readonly TimedWordSlot[],
+  fallbackEndSec: number,
+): void {
+  for (let sIdx = 0; sIdx < slots.length; sIdx += 1) {
+    const slot = slots[sIdx];
+    if (slot.words.length === 0) continue;
+    const nextStart = sIdx + 1 < slots.length ? slots[sIdx + 1].startSec : fallbackEndSec;
+    const slotSpan = clamp(nextStart - slot.startSec, 0.12, 0.75 * slot.words.length);
+    const perWordDur = slotSpan / slot.words.length;
+
+    for (let wIdx = 0; wIdx < slot.words.length; wIdx += 1) {
+      const text = slot.words[wIdx];
+      const wStart = slot.startSec + wIdx * perWordDur;
+      rawWords.push({
+        text,
+        effectiveWords: computeEffectiveWordWeight(text),
+        startSec: wStart,
+        explicitEndSec: slot.words.length > 1 ? wStart + perWordDur : undefined,
+      });
+    }
+  }
+}
+
 /**
  * Parses YouTube `json3` caption payloads into sorted word tokens and non-speech spans.
  * Supports both word-level ASR tracks (`tOffsetMs`) and phrase-level manual subtitles.
@@ -269,24 +302,7 @@ export function parseJson3Transcript(
         });
       }
 
-      for (let sIdx = 0; sIdx < segEntries.length; sIdx += 1) {
-        const entry = segEntries[sIdx];
-        const nextEntryStart =
-          sIdx + 1 < segEntries.length ? segEntries[sIdx + 1].startSec : evEndSec;
-        const slotSpan = clamp(nextEntryStart - entry.startSec, 0.12, 0.75 * entry.words.length);
-        const perWordDur = slotSpan / entry.words.length;
-
-        for (let wIdx = 0; wIdx < entry.words.length; wIdx += 1) {
-          const text = entry.words[wIdx];
-          const wStart = entry.startSec + wIdx * perWordDur;
-          rawWords.push({
-            text,
-            effectiveWords: computeEffectiveWordWeight(text),
-            startSec: wStart,
-            explicitEndSec: entry.words.length > 1 ? wStart + perWordDur : undefined,
-          });
-        }
-      }
+      appendTimedWordSlots(rawWords, segEntries, evEndSec);
     } else {
       appendPhraseCueWords(rawWords, rawSpans, evStartSec, evStartSec + evDurSec, fullEventText);
     }

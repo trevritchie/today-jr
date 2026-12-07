@@ -100,9 +100,6 @@ export class SpeedController {
   }
 
   public tick(currentTimeSec: number, dtWallSec: number): ControllerTickResult {
-    const profile = this.getResponsivenessProfile();
-    const desired = this.computeDesiredTarget(currentTimeSec);
-
     if (!this.settings.enabled) {
       this.smoothedRate = 1.0;
       this.appliedRate = 1.0;
@@ -110,10 +107,13 @@ export class SpeedController {
         appliedRate: 1.0,
         smoothedRate: 1.0,
         status: 'disabled',
-        speakerWpm: desired.speakerWpm,
+        speakerWpm: null,
         pacingCue: null,
       };
     }
+
+    const profile = this.getResponsivenessProfile();
+    const desired = this.computeDesiredTarget(currentTimeSec);
 
     this.smoothedRate = slewLimit(
       this.smoothedRate,
@@ -257,11 +257,7 @@ export class SpeedController {
 
     // 4. Sustained non-speech (>= 3.0s, or silent intro before first word)
     if (this.settings.silenceMode === 'boost') {
-      const boostRate = clamp(
-        this.settings.silenceBoostSpeed,
-        this.settings.minSpeed,
-        Math.max(this.settings.maxSpeed, this.settings.silenceBoostSpeed),
-      );
+      const boostRate = Math.max(this.settings.minSpeed, this.settings.silenceBoostSpeed);
       return {
         targetRate: boostRate,
         slewRatePerSec: profile.slewSilence,

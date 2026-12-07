@@ -156,4 +156,42 @@ describe('duration-predictor', () => {
     const finish = formatFinishTime(120, Date.UTC(2026, 0, 1, 12, 0, 0));
     expect(finish.length).toBeGreaterThan(2);
   });
+
+  it('maintains accurate slew response on >1hr videos with >1s forecast bucket steps', () => {
+    // 7200s (2hr) video: bucket step is 2.0s; alternating slow speech and boost silence must not lag
+    const words = [...makeSteadyWords(0, 100, 120), ...makeSteadyWords(220, 100, 120)];
+    const longTimeline = makeTimeline(words, [], 120);
+    const fullTable = buildDurationForecastTable(longTimeline, 7200, {
+      ...DEFAULT_SETTINGS,
+      targetWpm: 180,
+      silenceMode: 'boost',
+      silenceBoostSpeed: 2.5,
+      responsiveness: 'steady',
+    });
+    expect(fullTable).not.toBeNull();
+    // Simulate a 400s video at bucket resolution matching 2.0s steps via maxBuckets = 200
+    const coarseTable = buildDurationForecastTable(
+      makeTimeline(words, [], 120),
+      400,
+      {
+        ...DEFAULT_SETTINGS,
+        targetWpm: 180,
+        silenceMode: 'boost',
+        silenceBoostSpeed: 2.5,
+        responsiveness: 'steady',
+      },
+      { maxBuckets: 200 },
+    )!;
+    const fineTable = buildDurationForecastTable(makeTimeline(words, [], 120), 400, {
+      ...DEFAULT_SETTINGS,
+      targetWpm: 180,
+      silenceMode: 'boost',
+      silenceBoostSpeed: 2.5,
+      responsiveness: 'steady',
+    })!;
+
+    const coarseTotal = queryDurationForecast(coarseTable, 0).predictedTotalWallSec;
+    const fineTotal = queryDurationForecast(fineTable, 0).predictedTotalWallSec;
+    expect(Math.abs(coarseTotal - fineTotal)).toBeLessThan(2.5);
+  });
 });

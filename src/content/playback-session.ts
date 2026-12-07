@@ -4,7 +4,7 @@ import {
   resolveEffectiveSettings,
   updateScopedPaceSettings,
 } from '../core/channel-settings';
-import { formatClockRemaining } from '../core/duration-predictor';
+import { formatClockRemaining } from '../core/time-format';
 import { computeRecapRate, SlowRecapState } from '../core/recap';
 import { SpeedController } from '../core/speed-controller';
 import { searchTranscript } from '../core/transcript-search';

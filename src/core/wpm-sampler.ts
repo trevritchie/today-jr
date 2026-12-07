@@ -1,5 +1,7 @@
 import {
+  computeFillerWordWeight,
   computeWindowSmartAdjustment,
+  ContentDensityIndex,
   getContentDensityIndex,
   SmartPacingOptions,
 } from './content-density';
@@ -104,6 +106,170 @@ function triangularKernelWeight(
   return minEdge + (1 - minEdge) * ((rightEnd - posSec) / span);
 }
 
+interface SurroundingWordContext {
+  timeSincePrevWordSec: number;
+  timeToNextWordSec: number;
+  gapDurationSec: number;
+}
+
+interface GatheredWindow {
+  windowWords: TranscriptTimeline['words'];
+  windowIndices: number[];
+}
+
+interface AccumulatedWindowStats {
+  weightedEffWords: number;
+  weightedFillerEffWords: number;
+  weightedRawWords: number;
+  weightedDensePoints: number;
+  denseTokenCount: number;
+  weightedDurationSec: number;
+  unweightedActiveSec: number;
+}
+
+function locateSurroundingWords(
+  timeline: TranscriptTimeline,
+  currentTimeSec: number,
+): SurroundingWordContext {
+  const { words } = timeline;
+  const nextIdx = upperBoundStartSec(timeline, currentTimeSec);
+  const prevIdx = nextIdx - 1;
+  const prevWord = prevIdx >= 0 ? words[prevIdx] : null;
+  const nextWord = nextIdx < words.length ? words[nextIdx] : null;
+
+  if (prevWord !== null && currentTimeSec <= prevWord.endSec) {
+    return {
+      timeSincePrevWordSec: 0,
+      timeToNextWordSec: nextWord
+        ? Math.max(0, nextWord.startSec - currentTimeSec)
+        : Number.POSITIVE_INFINITY,
+      gapDurationSec: 0,
+    };
+  }
+  if (prevWord && nextWord) {
+    return {
+      timeSincePrevWordSec: Math.max(0, currentTimeSec - prevWord.endSec),
+      timeToNextWordSec: Math.max(0, nextWord.startSec - currentTimeSec),
+      gapDurationSec: Math.max(0, nextWord.startSec - prevWord.endSec),
+    };
+  }
+  if (!prevWord && nextWord) {
+    return {
+      timeSincePrevWordSec: Math.max(0, currentTimeSec),
+      timeToNextWordSec: Math.max(0, nextWord.startSec - currentTimeSec),
+      gapDurationSec: nextWord.startSec,
+    };
+  }
+  const trailing = prevWord ? Math.max(0, currentTimeSec - prevWord.endSec) : currentTimeSec;
+  return {
+    timeSincePrevWordSec: trailing,
+    timeToNextWordSec: Number.POSITIVE_INFINITY,
+    gapDurationSec: trailing,
+  };
+}
+
+function gatherWindowWords(
+  timeline: TranscriptTimeline,
+  currentTimeSec: number,
+  config: SamplerConfig,
+): GatheredWindow {
+  const { words } = timeline;
+  const winStart = currentTimeSec - config.lookbackSec;
+  const winEnd = currentTimeSec + config.lookaheadSec;
+  const searchFrom = lowerBoundEndSec(timeline, winStart - 1.0);
+
+  const windowWords: TranscriptTimeline['words'] = [];
+  const windowIndices: number[] = [];
+  for (let i = searchFrom; i < words.length; i += 1) {
+    const w = words[i];
+    if (w.startSec > winEnd + 1.0) break;
+    const mid = (w.startSec + w.endSec) * 0.5;
+    if (mid >= winStart && mid <= winEnd) {
+      windowWords.push(w);
+      windowIndices.push(i);
+    }
+  }
+  return { windowWords, windowIndices };
+}
+
+function accumulateSpeechRuns(
+  gathered: GatheredWindow,
+  currentTimeSec: number,
+  config: SamplerConfig,
+  smartPacing: SmartPacingOptions | undefined,
+  densityIndex: ContentDensityIndex | null,
+): AccumulatedWindowStats {
+  const { windowWords, windowIndices } = gathered;
+  let weightedEffWords = 0;
+  let weightedFillerEffWords = 0;
+  let weightedRawWords = 0;
+  let weightedDensePoints = 0;
+  let denseTokenCount = 0;
+  let weightedDurationSec = 0;
+  let unweightedActiveSec = 0;
+
+  let runStartIdx = 0;
+  for (let i = 1; i <= windowWords.length; i += 1) {
+    const isEndOfRun =
+      i === windowWords.length ||
+      windowWords[i].startSec - windowWords[i - 1].endSec > config.microPauseMaxSec;
+    if (!isEndOfRun) continue;
+
+    const first = windowWords[runStartIdx];
+    const last = windowWords[i - 1];
+    const runDur = Math.max(0.08, last.endSec - first.startSec);
+    unweightedActiveSec += runDur;
+
+    let runEffWords = 0;
+    let runFillerEffWords = 0;
+    let runRawWords = 0;
+    let runDensePoints = 0;
+    for (let j = runStartIdx; j < i; j += 1) {
+      const w = windowWords[j];
+      const origIdx = windowIndices[j];
+      runEffWords += w.effectiveWords;
+      runRawWords += 1;
+
+      if (densityIndex) {
+        const fMult = densityIndex.fillerMultiplier[origIdx];
+        runFillerEffWords += computeFillerWordWeight(
+          w.effectiveWords,
+          fMult,
+          Boolean(smartPacing?.discountFillers),
+        );
+        if (smartPacing?.easeTechnicalDensity) {
+          const dScore = densityIndex.densityScore[origIdx];
+          if (dScore > 0) {
+            runDensePoints += dScore;
+            denseTokenCount += 1;
+          }
+        }
+      } else {
+        runFillerEffWords += w.effectiveWords;
+      }
+    }
+
+    const runMid = (first.startSec + last.endSec) * 0.5;
+    const weight = triangularKernelWeight(runMid, currentTimeSec, config);
+    weightedEffWords += weight * runEffWords;
+    weightedFillerEffWords += weight * runFillerEffWords;
+    weightedRawWords += weight * runRawWords;
+    weightedDensePoints += weight * runDensePoints;
+    weightedDurationSec += weight * runDur;
+    runStartIdx = i;
+  }
+
+  return {
+    weightedEffWords,
+    weightedFillerEffWords,
+    weightedRawWords,
+    weightedDensePoints,
+    denseTokenCount,
+    weightedDurationSec,
+    unweightedActiveSec,
+  };
+}
+
 /**
  * Computes active-speech WPM and pause context around `currentTimeSec` in O(log N).
  * Inter-word gaps > `microPauseMaxSec` are excluded from the speaking-time denominator
@@ -132,69 +298,17 @@ export function sampleWpmAt(
     };
   }
 
-  // Locate surrounding words relative to current playhead
-  const nextIdx = upperBoundStartSec(timeline, currentTimeSec);
-  const prevIdx = nextIdx - 1;
-
-  const prevWord = prevIdx >= 0 ? words[prevIdx] : null;
-  const nextWord = nextIdx < words.length ? words[nextIdx] : null;
-
-  const isInsidePrevWord = prevWord !== null && currentTimeSec <= prevWord.endSec;
-
-  let timeSincePrevWordSec: number;
-  let timeToNextWordSec: number;
-  let gapDurationSec: number;
-
-  if (isInsidePrevWord) {
-    timeSincePrevWordSec = 0;
-    timeToNextWordSec = nextWord
-      ? Math.max(0, nextWord.startSec - currentTimeSec)
-      : Number.POSITIVE_INFINITY;
-    gapDurationSec = 0;
-  } else if (prevWord && nextWord) {
-    timeSincePrevWordSec = Math.max(0, currentTimeSec - prevWord.endSec);
-    timeToNextWordSec = Math.max(0, nextWord.startSec - currentTimeSec);
-    gapDurationSec = Math.max(0, nextWord.startSec - prevWord.endSec);
-  } else if (!prevWord && nextWord) {
-    // Intro before first word
-    timeSincePrevWordSec = Math.max(0, currentTimeSec);
-    timeToNextWordSec = Math.max(0, nextWord.startSec - currentTimeSec);
-    gapDurationSec = nextWord.startSec;
-  } else {
-    // Outro after final word
-    timeSincePrevWordSec = prevWord
-      ? Math.max(0, currentTimeSec - prevWord.endSec)
-      : currentTimeSec;
-    timeToNextWordSec = Number.POSITIVE_INFINITY;
-    gapDurationSec = timeSincePrevWordSec;
-  }
-
-  // Gather words whose midpoint falls within [t - lookbackSec, t + lookaheadSec]
-  const winStart = currentTimeSec - config.lookbackSec;
-  const winEnd = currentTimeSec + config.lookaheadSec;
-  const searchFrom = lowerBoundEndSec(timeline, winStart - 1.0);
-
-  const windowWords: typeof words = [];
-  const windowIndices: number[] = [];
-  for (let i = searchFrom; i < words.length; i += 1) {
-    const w = words[i];
-    if (w.startSec > winEnd + 1.0) break;
-    const mid = (w.startSec + w.endSec) * 0.5;
-    if (mid >= winStart && mid <= winEnd) {
-      windowWords.push(w);
-      windowIndices.push(i);
-    }
-  }
-
-  if (windowWords.length === 0) {
+  const surrounding = locateSurroundingWords(timeline, currentTimeSec);
+  const gathered = gatherWindowWords(timeline, currentTimeSec, config);
+  if (gathered.windowWords.length === 0) {
     return {
       hasWords: false,
       effectiveWpm: 0,
       rawWpm: 0,
       activeSpeechSec: 0,
-      gapDurationSec,
-      timeSincePrevWordSec,
-      timeToNextWordSec,
+      gapDurationSec: surrounding.gapDurationSec,
+      timeSincePrevWordSec: surrounding.timeSincePrevWordSec,
+      timeToNextWordSec: surrounding.timeToNextWordSec,
       inMusicSpan,
       pacingCue: null,
     };
@@ -204,102 +318,41 @@ export function sampleWpmAt(
     smartPacing && (smartPacing.discountFillers || smartPacing.easeTechnicalDensity),
   );
   const densityIndex = useSmartPacing ? getContentDensityIndex(timeline) : null;
+  const stats = accumulateSpeechRuns(gathered, currentTimeSec, config, smartPacing, densityIndex);
 
-  // Partition window words into contiguous active speech runs separated by gaps > microPauseMaxSec
-  let weightedEffWords = 0;
-  let weightedFillerEffWords = 0;
-  let weightedRawWords = 0;
-  let weightedDensePoints = 0;
-  let denseTokenCount = 0;
-  let weightedDurationSec = 0;
-  let unweightedActiveSec = 0;
-
-  let runStartIdx = 0;
-  for (let i = 1; i <= windowWords.length; i += 1) {
-    const isEndOfRun =
-      i === windowWords.length ||
-      windowWords[i].startSec - windowWords[i - 1].endSec > config.microPauseMaxSec;
-
-    if (!isEndOfRun) continue;
-
-    const first = windowWords[runStartIdx];
-    const last = windowWords[i - 1];
-    const runDur = Math.max(0.08, last.endSec - first.startSec);
-    unweightedActiveSec += runDur;
-
-    let runEffWords = 0;
-    let runFillerEffWords = 0;
-    let runRawWords = 0;
-    let runDensePoints = 0;
-    for (let j = runStartIdx; j < i; j += 1) {
-      const w = windowWords[j];
-      const origIdx = windowIndices[j];
-      runEffWords += w.effectiveWords;
-      runRawWords += 1;
-
-      if (densityIndex) {
-        const fMult = densityIndex.fillerMultiplier[origIdx];
-        runFillerEffWords +=
-          smartPacing?.discountFillers && fMult < 1.0
-            ? Math.min(w.effectiveWords, 1.0) * fMult
-            : w.effectiveWords;
-        if (smartPacing?.easeTechnicalDensity) {
-          const dScore = densityIndex.densityScore[origIdx];
-          if (dScore > 0) {
-            runDensePoints += dScore;
-            denseTokenCount += 1;
-          }
-        }
-      } else {
-        runFillerEffWords += w.effectiveWords;
-      }
-    }
-
-    const runMid = (first.startSec + last.endSec) * 0.5;
-    const weight = triangularKernelWeight(runMid, currentTimeSec, config);
-
-    weightedEffWords += weight * runEffWords;
-    weightedFillerEffWords += weight * runFillerEffWords;
-    weightedRawWords += weight * runRawWords;
-    weightedDensePoints += weight * runDensePoints;
-    weightedDurationSec += weight * runDur;
-
-    runStartIdx = i;
-  }
-
-  let adjustedWeightedEffWords = weightedEffWords;
+  let adjustedWeightedEffWords = stats.weightedEffWords;
   let pacingCue: SmartPacingCue = null;
   if (useSmartPacing && smartPacing) {
     const adj = computeWindowSmartAdjustment({
-      weightedEffWords,
-      weightedFillerEffWords,
-      weightedRawWords,
-      weightedDensePoints,
-      denseTokenCount,
+      weightedEffWords: stats.weightedEffWords,
+      weightedFillerEffWords: stats.weightedFillerEffWords,
+      weightedRawWords: stats.weightedRawWords,
+      weightedDensePoints: stats.weightedDensePoints,
+      denseTokenCount: stats.denseTokenCount,
       options: smartPacing,
     });
-    adjustedWeightedEffWords = weightedEffWords * adj.multiplier;
+    adjustedWeightedEffWords = stats.weightedEffWords * adj.multiplier;
     pacingCue = adj.pacingCue;
   }
 
   // Bayesian shrinkage prior for very sparse utterances (< 2s active speech)
   // Fades smoothly to 0 once >= priorFadeSec of real speech is observed so steady rates have zero bias.
-  const fadeRatio = Math.max(0, 1 - unweightedActiveSec / config.priorFadeSec);
+  const fadeRatio = Math.max(0, 1 - stats.unweightedActiveSec / config.priorFadeSec);
   const priorSec = config.maxPriorSec * fadeRatio;
   const priorWords = (priorSec * config.priorWordsPerMin) / 60;
 
-  const denomSec = Math.max(0.05, weightedDurationSec + priorSec);
+  const denomSec = Math.max(0.05, stats.weightedDurationSec + priorSec);
   const effectiveWpm = ((adjustedWeightedEffWords + priorWords) / denomSec) * 60;
-  const rawWpm = ((weightedRawWords + priorWords) / denomSec) * 60;
+  const rawWpm = ((stats.weightedRawWords + priorWords) / denomSec) * 60;
 
   return {
     hasWords: true,
     effectiveWpm,
     rawWpm,
-    activeSpeechSec: unweightedActiveSec,
-    gapDurationSec,
-    timeSincePrevWordSec,
-    timeToNextWordSec,
+    activeSpeechSec: stats.unweightedActiveSec,
+    gapDurationSec: surrounding.gapDurationSec,
+    timeSincePrevWordSec: surrounding.timeSincePrevWordSec,
+    timeToNextWordSec: surrounding.timeToNextWordSec,
     inMusicSpan,
     pacingCue,
   };
