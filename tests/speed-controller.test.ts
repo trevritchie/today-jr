@@ -160,4 +160,68 @@ describe('SpeedController', () => {
     expect(noCC.status).toBe('no_captions');
     expect(noCC.appliedRate).toBeCloseTo(1.25, 2);
   });
+
+  it('applies distinct slew and deadband behavior for steady, balanced, and snappy profiles', () => {
+    const timeline = makeTimeline(makeSteadyWords(0, 60, 120)); // desired ~1.58x
+
+    const steadyCtrl = new SpeedController({ ...DEFAULT_SETTINGS, responsiveness: 'steady' });
+    const balancedCtrl = new SpeedController({ ...DEFAULT_SETTINGS, responsiveness: 'balanced' });
+    const snappyCtrl = new SpeedController({ ...DEFAULT_SETTINGS, responsiveness: 'snappy' });
+
+    for (const ctrl of [steadyCtrl, balancedCtrl, snappyCtrl]) {
+      ctrl.setTimeline(timeline);
+    }
+
+    const rSteady = steadyCtrl.tick(3.0, 1.0);
+    const rBalanced = balancedCtrl.tick(3.0, 1.0);
+    const rSnappy = snappyCtrl.tick(3.0, 1.0);
+
+    expect(rSteady.smoothedRate).toBeLessThan(rBalanced.smoothedRate);
+    expect(rBalanced.smoothedRate).toBeLessThan(rSnappy.smoothedRate);
+    expect(rSteady.smoothedRate).toBeCloseTo(1.12, 2);
+    expect(rBalanced.smoothedRate).toBeCloseTo(1.2, 2);
+    expect(rSnappy.smoothedRate).toBeCloseTo(1.35, 2);
+  });
+
+  it('keeps smart pacing off by default and surfaces filler/dense cues when opted in', () => {
+    expect(DEFAULT_SETTINGS.discountFillers).toBe(false);
+    expect(DEFAULT_SETTINGS.easeTechnicalDensity).toBe(false);
+
+    const secPerWord = 60 / 160;
+    const fillerWords = Array.from({ length: 24 }, (_, i) => ({
+      text: i % 2 === 0 ? 'basically' : 'um',
+      effectiveWords: 1.0,
+      startSec: i * secPerWord,
+      endSec: (i + 1) * secPerWord,
+    }));
+    const denseTokens = ['SQL', 'MVCC', '4.2ms', 'p99', 'useEffect', 'serialization'];
+    const denseWords = Array.from({ length: 24 }, (_, i) => ({
+      text: denseTokens[i % denseTokens.length],
+      effectiveWords: 1.0,
+      startSec: i * secPerWord,
+      endSec: (i + 1) * secPerWord,
+    }));
+
+    const fillerBaseline = new SpeedController(DEFAULT_SETTINGS);
+    fillerBaseline.setTimeline(makeTimeline(fillerWords));
+    const baseFillerRes = fillerBaseline.onSeek(4.0);
+    expect(baseFillerRes.pacingCue).toBeNull();
+
+    const fillerBoosted = new SpeedController({ ...DEFAULT_SETTINGS, discountFillers: true });
+    fillerBoosted.setTimeline(makeTimeline(fillerWords));
+    const optFillerRes = fillerBoosted.onSeek(4.0);
+    expect(optFillerRes.pacingCue).toBe('filler');
+    expect(optFillerRes.appliedRate).toBeGreaterThan(baseFillerRes.appliedRate);
+
+    const denseBaseline = new SpeedController(DEFAULT_SETTINGS);
+    denseBaseline.setTimeline(makeTimeline(denseWords));
+    const baseDenseRes = denseBaseline.onSeek(4.0);
+    expect(baseDenseRes.pacingCue).toBeNull();
+
+    const denseEased = new SpeedController({ ...DEFAULT_SETTINGS, easeTechnicalDensity: true });
+    denseEased.setTimeline(makeTimeline(denseWords));
+    const optDenseRes = denseEased.onSeek(4.0);
+    expect(optDenseRes.pacingCue).toBe('dense');
+    expect(optDenseRes.appliedRate).toBeLessThan(baseDenseRes.appliedRate);
+  });
 });

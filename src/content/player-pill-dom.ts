@@ -1,5 +1,11 @@
-import { OPTIMAL_LEARNING_WPM, SilenceMode } from '../core/types';
+import {
+  FitToTimeResult,
+  OPTIMAL_LEARNING_WPM,
+  SilenceMode,
+  TranscriptSearchResult,
+} from '../core/types';
 import { PACE_PRESETS, sliderFillPercent } from '../core/ui-helpers';
+import { buildPillPanelDom, PillPanelHandlers, PillPanelRefs } from './player-pill-panels';
 import { PILL_STYLES } from './player-pill-styles';
 
 export interface PillCallbacks {
@@ -7,14 +13,21 @@ export interface PillCallbacks {
   onAdjustWpm: (deltaWpm: number, immediate?: boolean) => void;
   onSetTargetWpm: (targetWpm: number, immediate?: boolean) => void;
   onSelectSilenceMode: (mode: SilenceMode) => void;
+  onTriggerSlowRecap?: () => void;
+  onApplyFitToTime?: (targetRemainingSec: number) => FitToTimeResult | null;
+  onClearFitToTime?: () => void;
+  onSearchTranscript?: (query: string, maxResults?: number) => TranscriptSearchResult;
+  onSeekToTime?: (timeSec: number) => boolean;
 }
 
-export interface PlayerPillRefs {
+export interface PlayerPillRefs extends PillPanelRefs {
   host: HTMLDivElement;
   pillBtn: HTMLButtonElement;
   rateSpan: HTMLSpanElement;
   wpmSpan: HTMLSpanElement;
   toastEl: HTMLDivElement;
+  toastTitleEl: HTMLSpanElement;
+  toastQuoteEl: HTMLSpanElement;
   popoverEl: HTMLDivElement;
   popForecastEl: HTMLDivElement;
   popForecastRemEl: HTMLSpanElement;
@@ -26,6 +39,7 @@ export interface PlayerPillRefs {
   popResetBtn: HTMLButtonElement;
   popPresetButtons: Map<number, HTMLButtonElement>;
   modeButtons: Map<SilenceMode, HTMLButtonElement>;
+  recapBtn: HTMLButtonElement;
   powerBarBtn: HTMLButtonElement;
   powerTitleEl: HTMLSpanElement;
   powerLabelEl: HTMLSpanElement;
@@ -33,8 +47,12 @@ export interface PlayerPillRefs {
 
 function buildFrostedPopover(
   callbacks: PillCallbacks,
+  panelHandlers: PillPanelHandlers,
   onShowToast: (text: string) => void,
-): Omit<PlayerPillRefs, 'host' | 'pillBtn' | 'rateSpan' | 'wpmSpan' | 'toastEl'> {
+): Omit<
+  PlayerPillRefs,
+  'host' | 'pillBtn' | 'rateSpan' | 'wpmSpan' | 'toastEl' | 'toastTitleEl' | 'toastQuoteEl'
+> {
   const popoverEl = document.createElement('div');
   popoverEl.className = 'tj-popover';
   popoverEl.setAttribute('role', 'dialog');
@@ -50,6 +68,9 @@ function buildFrostedPopover(
     'pointermove',
     'mouseover',
     'mouseenter',
+    'input',
+    'change',
+    'submit',
   ] as const) {
     popoverEl.addEventListener(evtName, (e) => e.stopPropagation());
   }
@@ -60,6 +81,8 @@ function buildFrostedPopover(
       }
     });
   }
+
+  const panelRefs = buildPillPanelDom(callbacks, panelHandlers);
 
   const controlsBody = document.createElement('div');
   controlsBody.className = 'tj-controls-body';
@@ -79,10 +102,14 @@ function buildFrostedPopover(
 
   forecastLeft.append(popForecastRemEl, popForecastDiffEl);
 
+  const forecastRight = document.createElement('span');
+  forecastRight.className = 'tj-pop-forecast-right';
+
   const popForecastEndsEl = document.createElement('span');
   popForecastEndsEl.className = 'tj-pop-ends';
 
-  popForecastEl.append(forecastLeft, popForecastEndsEl);
+  forecastRight.append(popForecastEndsEl, panelRefs.fitToggleBtn, panelRefs.fitActiveChipBtn);
+  popForecastEl.append(forecastLeft, forecastRight);
 
   // 1. Long Pauses section
   const deadAirSection = document.createElement('div');
@@ -227,9 +254,24 @@ function buildFrostedPopover(
   });
 
   stepper.append(minusBtn, popWpmEl, plusBtn);
-  paceBar.append(stepper);
 
-  paceSection.append(paceHeader, presetsRow, sliderWrap, paceBar);
+  const recapBtn = document.createElement('button');
+  recapBtn.type = 'button';
+  recapBtn.className = 'tj-btn tj-recap-btn';
+  recapBtn.textContent = '↺ 5s';
+  recapBtn.title = 'Slow Recap (Alt+Shift+Left) - replay last few seconds slowly';
+  recapBtn.setAttribute('aria-label', 'Replay last 5 seconds slowly');
+  recapBtn.addEventListener('click', () => {
+    callbacks.onTriggerSlowRecap?.();
+  });
+
+  const paceActions = document.createElement('div');
+  paceActions.className = 'tj-pace-actions';
+  paceActions.append(panelRefs.searchToggleBtn, recapBtn);
+
+  paceBar.append(stepper, paceActions);
+
+  paceSection.append(paceHeader, presetsRow, sliderWrap, paceBar, panelRefs.searchPanelEl);
   controlsBody.append(deadAirSection, paceSection);
 
   // 3. Bottom Power Bar - closest to the player badge & cursor
@@ -265,7 +307,13 @@ function buildFrostedPopover(
   powerBarBtn.append(powerTitleEl, powerStatus);
   powerFooter.appendChild(powerBarBtn);
 
-  popoverEl.append(popForecastEl, controlsBody, powerFooter);
+  popoverEl.append(
+    panelRefs.recapPeekEl,
+    popForecastEl,
+    panelRefs.fitPanelEl,
+    controlsBody,
+    powerFooter,
+  );
 
   return {
     popoverEl,
@@ -279,9 +327,11 @@ function buildFrostedPopover(
     popResetBtn,
     popPresetButtons,
     modeButtons,
+    recapBtn,
     powerBarBtn,
     powerTitleEl,
     powerLabelEl,
+    ...panelRefs,
   };
 }
 
@@ -291,6 +341,7 @@ function buildFrostedPopover(
 export function buildPlayerPillDom(
   hostId: string,
   callbacks: PillCallbacks,
+  panelHandlers: PillPanelHandlers,
   onTogglePopover: () => void,
   onShowToast: (text: string) => void,
 ): PlayerPillRefs {
@@ -330,7 +381,15 @@ export function buildPlayerPillDom(
   toastEl.setAttribute('role', 'status');
   toastEl.setAttribute('aria-live', 'polite');
 
-  const popoverRefs = buildFrostedPopover(callbacks, onShowToast);
+  const toastTitleEl = document.createElement('span');
+  toastTitleEl.className = 'tj-toast-title';
+
+  const toastQuoteEl = document.createElement('span');
+  toastQuoteEl.className = 'tj-toast-quote';
+  toastQuoteEl.hidden = true;
+  toastEl.append(toastTitleEl, toastQuoteEl);
+
+  const popoverRefs = buildFrostedPopover(callbacks, panelHandlers, onShowToast);
 
   wrap.append(pillBtn, toastEl, popoverRefs.popoverEl);
   shadow.append(style, wrap);
@@ -371,6 +430,8 @@ export function buildPlayerPillDom(
     rateSpan,
     wpmSpan,
     toastEl,
+    toastTitleEl,
+    toastQuoteEl,
     ...popoverRefs,
   };
 }

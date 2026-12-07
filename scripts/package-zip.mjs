@@ -2,10 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GECKO_ADDON_ID, getTargetConfig, parseTargetArg } from './build-config.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
-const DIST = resolve(ROOT, 'dist');
+const target = parseTargetArg();
 
 function assertCleanDist(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -18,25 +19,35 @@ function assertCleanDist(dir) {
       entry.name.includes('.test.') ||
       entry.name.includes('.spec.')
     ) {
-      throw new Error(`Disallowed file found in dist/: ${full}`);
+      throw new Error(`Disallowed file found in ${dir}: ${full}`);
     }
   }
 }
 
 const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
-const distManifest = JSON.parse(readFileSync(resolve(DIST, 'manifest.json'), 'utf8'));
+const cfg = getTargetConfig(ROOT, pkg, target);
+const distManifest = JSON.parse(readFileSync(resolve(cfg.outDir, 'manifest.json'), 'utf8'));
 if (distManifest.version !== pkg.version) {
   throw new Error(
-    `Version mismatch: dist/manifest.json (${distManifest.version}) !== package.json (${pkg.version})`,
+    `Version mismatch: ${cfg.outDirName}/manifest.json (${distManifest.version}) !== package.json (${pkg.version})`,
   );
 }
 
-assertCleanDist(DIST);
+if (target === 'firefox') {
+  if (distManifest.browser_specific_settings?.gecko?.id !== GECKO_ADDON_ID) {
+    throw new Error(`Firefox manifest missing expected gecko.id "${GECKO_ADDON_ID}"`);
+  }
+  if (!Array.isArray(distManifest.background?.scripts)) {
+    throw new Error('Firefox manifest must use background.scripts');
+  }
+}
 
-const zipName = `${pkg.name}-v${pkg.version}.zip`;
-const outZip = resolve(ROOT, zipName);
+assertCleanDist(cfg.outDir);
+
+const outZip = resolve(ROOT, cfg.zipName);
 rmSync(outZip, { force: true });
 
-// Zip strictly the built extension directory (`dist/`) so `.git`, `node_modules`, and docs are excluded.
-execFileSync('zip', ['-r', '-q', outZip, '.'], { cwd: DIST });
-console.log(`Packaged Chrome Web Store bundle -> ${outZip}`);
+// Zip strictly the built extension directory so `.git`, `node_modules`, and docs are excluded.
+execFileSync('zip', ['-r', '-q', outZip, '.'], { cwd: cfg.outDir });
+const label = target === 'firefox' ? 'Firefox AMO' : 'Chrome Web Store';
+console.log(`Packaged ${label} bundle -> ${outZip}`);

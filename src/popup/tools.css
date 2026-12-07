@@ -1,0 +1,211 @@
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.popup-recap-peek {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--status-manual-bg);
+  border: 1px solid var(--border-subtle);
+}
+
+.popup-recap-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--status-manual);
+}
+
+.popup-recap-quote {
+  font-size: 11px;
+  font-style: italic;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.live-tools-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tool-toggle-btn,
+.tool-clear-btn,
+.popup-fit-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.tool-toggle-btn,
+.popup-fit-chip {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-control);
+  color: var(--text-primary);
+}
+
+.tool-toggle-btn:hover,
+.popup-fit-chip:hover {
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+}
+
+.tool-toggle-btn[aria-expanded='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.tool-clear-btn {
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.tool-clear-btn:hover {
+  background: var(--accent-soft-hover);
+  color: var(--text-primary);
+}
+
+.popup-subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.popup-fit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.popup-fit-form,
+.popup-search-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.popup-tool-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11.5px;
+}
+
+.popup-tool-input::placeholder {
+  color: var(--text-muted);
+}
+
+.popup-tool-input:focus-visible,
+.tool-toggle-btn:focus-visible,
+.tool-clear-btn:focus-visible,
+.popup-fit-chip:focus-visible,
+.popup-search-hit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tool-status {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.tool-status[data-tone='error'] {
+  color: var(--accent-text);
+}
+
+.popup-search-count {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.popup-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 152px;
+  overflow-y: auto;
+}
+
+.popup-search-hit {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-bridge);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.popup-search-hit:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-control);
+}
+
+.popup-hit-time {
+  color: var(--accent-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.popup-hit-text {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.popup-hit-mark {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-weight: 700;
+  padding: 0 2px;
+  border-radius: 3px;
+}
+
+.popup-search-empty {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 3px 1px;
+}

@@ -1,4 +1,5 @@
 import { clamp, DailySavingsBucket, LifetimeStats } from '../core/types';
+import { getExt } from './browser-api';
 import { debug } from './log';
 
 export const STATS_KEY = 'todayJrStats';
@@ -228,7 +229,7 @@ export function summarizeStats(
  */
 export async function loadLifetimeStats(): Promise<LifetimeStats> {
   try {
-    const obj = await chrome.storage.local.get(STATS_KEY);
+    const obj = await getExt().storage.local.get(STATS_KEY);
     const raw = obj[STATS_KEY];
     return raw ? sanitizeLifetimeStats(raw) : createEmptyLifetimeStats();
   } catch (err) {
@@ -238,7 +239,7 @@ export async function loadLifetimeStats(): Promise<LifetimeStats> {
 }
 
 /**
- * Atomically reads, updates, and persists a time-saved delta in `chrome.storage.local`.
+ * Atomically reads, updates, and persists a time-saved delta in `storage.local`.
  */
 export async function recordLifetimeStatsDelta(
   delta: StatsDeltaInput,
@@ -247,7 +248,7 @@ export async function recordLifetimeStatsDelta(
   const current = await loadLifetimeStats();
   const next = applyStatsDelta(current, delta, nowMs);
   try {
-    await chrome.storage.local.set({ [STATS_KEY]: next });
+    await getExt().storage.local.set({ [STATS_KEY]: next });
   } catch (err) {
     debug('Failed to save lifetime stats:', err);
   }
@@ -260,7 +261,7 @@ export async function recordLifetimeStatsDelta(
 export async function resetLifetimeStats(nowMs = Date.now()): Promise<LifetimeStats> {
   const empty = createEmptyLifetimeStats(nowMs);
   try {
-    await chrome.storage.local.set({ [STATS_KEY]: empty });
+    await getExt().storage.local.set({ [STATS_KEY]: empty });
   } catch (err) {
     debug('Failed to reset lifetime stats:', err);
   }
@@ -268,7 +269,7 @@ export async function resetLifetimeStats(nowMs = Date.now()): Promise<LifetimeSt
 }
 
 /**
- * Subscribes to `chrome.storage.local` updates for `todayJrStats` with out-of-order protection.
+ * Subscribes to `storage.local` updates for `todayJrStats` with out-of-order protection.
  */
 export function onStatsChanged(callback: (stats: LifetimeStats) => void): () => void {
   let active = true;
@@ -288,11 +289,12 @@ export function onStatsChanged(callback: (stats: LifetimeStats) => void): () => 
     })();
   };
 
-  chrome.storage.onChanged.addListener(listener);
+  const storage = getExt().storage;
+  storage.onChanged.addListener(listener);
   return () => {
     active = false;
     try {
-      chrome.storage.onChanged.removeListener(listener);
+      storage.onChanged.removeListener(listener);
     } catch {
       // Context invalidated
     }

@@ -7,6 +7,8 @@
     <title>Today Jr! - YouTube WPM Speed Control</title>
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="popup.css" />
+    <link rel="stylesheet" href="sliders.css" />
+    <link rel="stylesheet" href="tools.css" />
   </head>
   <body>
     <main class="app" id="appRoot" data-enabled="true">
@@ -23,6 +25,14 @@
           </label>
         </div>
       </header>
+
+      <div id="permissionBanner" class="scope-banner" role="alert" hidden>
+        <span class="scope-banner-text">
+          <span class="scope-dot" aria-hidden="true"></span>
+          <span>YouTube site access is disabled</span>
+        </span>
+        <button type="button" class="scope-reset-btn" id="grantPermissionBtn">Grant Access</button>
+      </div>
 
       <div id="channelScopeBanner" class="scope-banner" role="status" aria-live="polite" hidden>
         <span class="scope-banner-text">
@@ -145,7 +155,19 @@
         <div class="tempo-bridge" id="telemetryBridge">
           <div id="noVideoView" class="bridge-empty">
             <span class="live-dot" data-tone="idle" aria-hidden="true"></span>
-            <span class="bridge-empty-text">Waiting for a YouTube video · Settings synced</span>
+            <span class="bridge-empty-text" id="noVideoText"
+              >Waiting for a YouTube video · Settings synced</span
+            >
+          </div>
+
+          <div id="siteOptInView" class="bridge-optin" hidden>
+            <div class="bridge-optin-copy">
+              <span class="bridge-optin-title" id="siteOptInTitle">Enable on this site</span>
+              <span class="bridge-optin-sub" id="siteOptInSub"
+                >Allow Today Jr! to pace captioned HTML5 videos here.</span
+              >
+            </div>
+            <button type="button" class="inline-cta" id="enableSiteBtn">Enable</button>
           </div>
 
           <div id="liveVideoView" class="bridge-live" hidden>
@@ -176,6 +198,79 @@
                 <span class="forecast-diff" id="remainingDiffVal"></span>
               </span>
               <span class="forecast-ends" id="finishTimeVal"></span>
+            </div>
+
+            <div id="liveRecapPeek" class="popup-recap-peek" hidden>
+              <span class="popup-recap-lbl">↺ What they said</span>
+              <span id="liveRecapQuote" class="popup-recap-quote"></span>
+            </div>
+
+            <div id="liveToolsBar" class="live-tools-bar" hidden>
+              <button
+                type="button"
+                id="toggleFitPanelBtn"
+                class="tool-toggle-btn"
+                aria-expanded="false"
+                aria-controls="popupFitPanel"
+              >
+                Fit to Time
+              </button>
+              <button type="button" id="clearFitBtn" class="tool-clear-btn" hidden>
+                Clear Fit
+              </button>
+              <button
+                type="button"
+                id="toggleSearchPanelBtn"
+                class="tool-toggle-btn"
+                aria-expanded="false"
+                aria-controls="popupSearchPanel"
+              >
+                Search Transcript
+              </button>
+            </div>
+
+            <div id="popupFitPanel" class="popup-subpanel" hidden>
+              <div
+                id="popupFitChips"
+                class="popup-fit-chips"
+                role="group"
+                aria-label="Suggested target durations"
+              ></div>
+              <form id="popupFitForm" class="popup-fit-form" novalidate>
+                <label for="popupFitInput" class="sr-only">Target duration or finish time</label>
+                <input
+                  type="text"
+                  id="popupFitInput"
+                  class="popup-tool-input"
+                  placeholder="12m, 12:30, or 3:30pm"
+                />
+                <button type="submit" id="popupFitApplyBtn" class="inline-cta">Apply</button>
+              </form>
+              <p
+                id="popupFitStatus"
+                class="tool-status"
+                role="status"
+                aria-live="polite"
+                hidden
+              ></p>
+            </div>
+
+            <div id="popupSearchPanel" class="popup-subpanel" hidden>
+              <div class="popup-search-header">
+                <label for="popupSearchInput" class="sr-only">Search video transcript</label>
+                <input
+                  type="search"
+                  id="popupSearchInput"
+                  class="popup-tool-input"
+                  placeholder="Search spoken words..."
+                />
+                <span id="popupSearchCount" class="popup-search-count"></span>
+              </div>
+              <div
+                id="popupSearchResults"
+                class="popup-search-results"
+                aria-label="Transcript search results"
+              ></div>
             </div>
 
             <div id="manualOverrideBar" class="override-bar" hidden>
@@ -302,19 +397,37 @@
               <span class="switch-track"></span>
             </span>
           </div>
+
+          <div class="switch-row">
+            <label for="showGenericFloatingBadgeCheck" class="switch-copy">
+              <span class="section-label">Show Floating Badge on Other Sites</span>
+              <span class="sub-caption"
+                >Shows a subtle hover speed pill on opted-in video players</span
+              >
+            </label>
+            <span class="switch switch-sm">
+              <input type="checkbox" id="showGenericFloatingBadgeCheck" />
+              <span class="switch-track"></span>
+            </span>
+          </div>
         </section>
 
         <section class="sheet-section" data-scope="channel">
           <div class="row-header">
-            <span class="section-label">Channel Controls</span>
-            <span class="channel-name-tag" id="activeChannelName" hidden></span>
+            <span class="section-label" id="scopeSectionTitle">Channel Controls</span>
+            <div class="scope-header-meta">
+              <span class="channel-name-tag" id="activeChannelName" hidden></span>
+              <button type="button" class="revoke-site-btn" id="revokeSiteBtn" hidden>
+                Remove Site
+              </button>
+            </div>
           </div>
 
           <div
             id="channelModeControl"
             class="segmented"
             role="group"
-            aria-label="Channel mode"
+            aria-label="Channel or site mode"
             hidden
           >
             <button
@@ -328,6 +441,7 @@
             <button
               type="button"
               class="seg-btn channel-mode-btn"
+              id="scopeCustomBtn"
               data-channel-mode="custom"
               aria-pressed="false"
             >
@@ -388,6 +502,15 @@
           title="Customize keyboard shortcuts in browser settings"
         >
           Customize
+        </button>
+        <span class="shortcut-sep" aria-hidden="true">·</span>
+        <button
+          type="button"
+          class="shortcut-link"
+          id="openOptionsBtn"
+          title="Open full settings, channel rules, sites, and backup"
+        >
+          Settings
         </button>
       </footer>
     </main>

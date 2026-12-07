@@ -52,12 +52,19 @@ async function revealPopupLiveStates(
 
     show('channelScopeBanner', true);
     show('noVideoView', false);
+    show('siteOptInView', false);
     show('liveVideoView', true);
     show('forecastRow', true);
+    show('liveRecapPeek', nextTone === 'manual');
+    show('liveToolsBar', true);
+    show('clearFitBtn', true);
+    show('popupFitPanel', true);
+    show('popupSearchPanel', true);
     show('boostSpeedRow', true);
     show('resetOptimalWpmBtn', true);
     show('optimalBadgeNote', false);
     show('activeChannelName', true);
+    show('revokeSiteBtn', nextTone === 'boost');
     show('channelModeControl', true);
     show('manualOverrideBar', nextTone === 'manual');
     show('resetStatsBtn', true);
@@ -68,6 +75,56 @@ async function revealPopupLiveStates(
     if (remainingAdjustedVal) remainingAdjustedVal.textContent = '7:31';
     if (remainingDiffVal) remainingDiffVal.textContent = '(was 10:04 · -2m 33s)';
     if (finishTimeVal) finishTimeVal.textContent = 'Ends 1:31 PM';
+
+    const recapQuote = document.getElementById('liveRecapQuote');
+    if (recapQuote) recapQuote.textContent = '“…so every speaker hits your target pace.”';
+
+    const clearFitBtn = document.getElementById('clearFitBtn');
+    if (clearFitBtn) clearFitBtn.textContent = 'Fit · 240 wpm ×';
+
+    const fitToggle = document.getElementById('toggleFitPanelBtn');
+    const searchToggle = document.getElementById('toggleSearchPanelBtn');
+    if (fitToggle) fitToggle.setAttribute('aria-expanded', 'true');
+    if (searchToggle) searchToggle.setAttribute('aria-expanded', 'true');
+
+    const fitChips = document.getElementById('popupFitChips');
+    if (fitChips) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'popup-fit-chip';
+      chip.textContent = '12m';
+      fitChips.replaceChildren(chip);
+    }
+    const fitStatus = document.getElementById('popupFitStatus');
+    if (fitStatus) {
+      fitStatus.hidden = false;
+      fitStatus.dataset.tone = 'info';
+      fitStatus.textContent = 'Fastest at 2.50× cap: 6:10 left.';
+    }
+
+    const searchCount = document.getElementById('popupSearchCount');
+    if (searchCount) searchCount.textContent = '1';
+    const searchResults = document.getElementById('popupSearchResults');
+    if (searchResults) {
+      const hitBtn = document.createElement('button');
+      hitBtn.type = 'button';
+      hitBtn.className = 'popup-search-hit';
+      const timeSpan = document.createElement('span');
+      timeSpan.className = 'popup-hit-time';
+      timeSpan.textContent = '0:10';
+      const textSpan = document.createElement('span');
+      textSpan.className = 'popup-hit-text';
+      const mark = document.createElement('mark');
+      mark.className = 'popup-hit-mark';
+      mark.textContent = 'demonstration';
+      textSpan.append(
+        document.createTextNode('…the entire '),
+        mark,
+        document.createTextNode(' today.'),
+      );
+      hitBtn.append(timeSpan, textSpan);
+      searchResults.replaceChildren(hitBtn);
+    }
 
     const resetStatsBtn = document.getElementById('resetStatsBtn');
     if (resetStatsBtn) {
@@ -87,6 +144,8 @@ async function revealPopupLiveStates(
       channelScopeLabel.textContent = 'Editing MKBHD';
     }
   }, tone);
+  // Allow 120ms button state transitions to settle before axe samples computed colors
+  await page.waitForTimeout(160);
 }
 
 test('popup (dark & light, idle & live) and welcome page (dark & light) pass WCAG 2.2 AA', async () => {
@@ -109,6 +168,16 @@ test('popup (dark & light, idle & live) and welcome page (dark & light) pass WCA
       await revealPopupLiveStates(popupPage, tone);
       await runAxeAudit(popupPage, `popup dark live (${tone})`);
     }
+    await popupPage.evaluate(() => {
+      const show = (id: string, visible: boolean) => {
+        const el = document.getElementById(id);
+        if (el) el.hidden = !visible;
+      };
+      show('siteOptInView', true);
+      show('liveVideoView', false);
+      show('noVideoView', false);
+    });
+    await runAxeAudit(popupPage, 'popup dark site opt-in');
 
     // 2. Popup Light Mode (idle + live states)
     await popupPage.emulateMedia({ colorScheme: 'light' });
@@ -125,6 +194,16 @@ test('popup (dark & light, idle & live) and welcome page (dark & light) pass WCA
       await revealPopupLiveStates(popupPage, tone);
       await runAxeAudit(popupPage, `popup light live (${tone})`);
     }
+    await popupPage.evaluate(() => {
+      const show = (id: string, visible: boolean) => {
+        const el = document.getElementById(id);
+        if (el) el.hidden = !visible;
+      };
+      show('siteOptInView', true);
+      show('liveVideoView', false);
+      show('noVideoView', false);
+    });
+    await runAxeAudit(popupPage, 'popup light site opt-in');
 
     // 3. Welcome Page Dark & Light Modes
     const welcomePage = await context.newPage();
@@ -137,6 +216,73 @@ test('popup (dark & light, idle & live) and welcome page (dark & light) pass WCA
     await welcomePage.emulateMedia({ colorScheme: 'light' });
     await welcomePage.waitForTimeout(100);
     await runAxeAudit(welcomePage, 'welcome light');
+
+    // 4. Options Page Dark & Light Modes (empty + populated states)
+    const optionsPage = await context.newPage();
+    await optionsPage.emulateMedia({ colorScheme: 'dark' });
+    await optionsPage.goto(`chrome-extension://${extensionId}/options/options.html`, {
+      waitUntil: 'domcontentloaded',
+    });
+    await optionsPage.waitForTimeout(120);
+    await runAxeAudit(optionsPage, 'options dark empty');
+
+    await optionsPage.evaluate(async () => {
+      const syncObj = await chrome.storage.sync.get('todayJrSettings');
+      const existingSync = (syncObj.todayJrSettings as Record<string, unknown>) || {};
+      await chrome.storage.sync.set({
+        todayJrSettings: {
+          ...existingSync,
+          schemaVersion: 2,
+          categoryRules: [
+            { category: 'Comedy', mode: 'off' },
+            { category: 'Education', mode: 'custom', targetWpm: 210 },
+          ],
+        },
+      });
+      await chrome.storage.local.set({
+        todayJrChannelRules: {
+          schemaVersion: 2,
+          channelOverrides: [
+            {
+              id: 'UC_A11Y',
+              name: 'Accessible Channel',
+              targetWpm: 205,
+              minSpeed: 0.5,
+              maxSpeed: 2.5,
+              silenceMode: 'natural',
+              silenceBoostSpeed: 2.2,
+              autoSkipMusic: true,
+              updatedAt: Date.now(),
+            },
+          ],
+          ignoredChannels: [{ id: 'site:example.org', name: 'example.org', updatedAt: Date.now() }],
+        },
+      });
+      const pending = document.getElementById('pendingImportSitesBanner');
+      if (pending) pending.hidden = false;
+      const banner = document.getElementById('backupStatusBanner');
+      if (banner) {
+        banner.hidden = false;
+        banner.dataset.tone = 'success';
+        banner.textContent = 'Exported global settings and 2 rules.';
+      }
+      const err = document.getElementById('addSiteError');
+      if (err) {
+        err.hidden = false;
+        err.textContent = 'Enter a valid website domain.';
+      }
+      const resetBtn = document.getElementById('resetAllSettingsBtn');
+      if (resetBtn) {
+        resetBtn.dataset.confirming = 'true';
+        resetBtn.textContent = 'Confirm Reset?';
+      }
+    });
+    await optionsPage.waitForTimeout(160);
+    await runAxeAudit(optionsPage, 'options dark populated');
+
+    await optionsPage.emulateMedia({ colorScheme: 'light' });
+    await optionsPage.waitForTimeout(160);
+    await runAxeAudit(optionsPage, 'options light populated');
   } finally {
     await context.close();
     rmSync(userDataDir, { recursive: true, force: true });

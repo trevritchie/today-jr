@@ -1,9 +1,22 @@
 {
   "name": "today-jr",
-  "version": "1.1.0",
-  "description": "Today Jr! - Controls YouTube playback speed automatically based on speaker Words Per Minute (WPM).",
+  "version": "1.2.0",
+  "description": "Today Jr! - Controls YouTube and opt-in HTML5 video playback speed automatically based on speaker Words Per Minute (WPM).",
   "type": "module",
   "private": true,
+  "license": "MIT",
+  "author": "Trevor Ritchie",
+  "homepage": "https://trevritchie.github.io/today-jr/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/trevritchie/today-jr.git"
+  },
+  "bugs": {
+    "url": "https://github.com/trevritchie/today-jr/issues"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "icons": "node scripts/generate-icons.mjs",
     "typecheck": "tsc --noEmit",
@@ -11,11 +24,18 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "build": "npm run typecheck && node scripts/build.mjs",
+    "build:chrome": "npm run typecheck && node scripts/build.mjs --target=chrome",
+    "build:firefox": "npm run typecheck && node scripts/build.mjs --target=firefox",
+    "build:all": "npm run typecheck && node scripts/build.mjs --target=chrome && node scripts/build.mjs --target=firefox",
     "build:dev": "node scripts/build.mjs --dev",
+    "lint:firefox": "npm run build:firefox && addons-linter dist-firefox",
     "test": "vitest run",
     "test:e2e": "npm run build && playwright test",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
-    "package": "npm run build && node scripts/package-zip.mjs",
+    "package": "npm run build && node scripts/package-zip.mjs --target=chrome",
+    "package:firefox": "npm run build:firefox && node scripts/package-zip.mjs --target=firefox",
+    "package:source": "node scripts/package-source.mjs",
+    "package:all": "npm run package && npm run package:firefox && npm run package:source",
     "store-assets": "npm run build && node scripts/store-assets.mjs"
   },
   "devDependencies": {
@@ -24,12 +44,14 @@
     "@playwright/test": "^1.65.2",
     "@types/chrome": "^0.0.287",
     "@types/node": "^22.10.2",
-    "esbuild": "^0.24.2",
+    "addons-linter": "^10.17.0",
+    "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
     "prettier": "^3.10.2",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^2.1.8"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }

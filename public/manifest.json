@@ -2,12 +2,17 @@
   "manifest_version": 3,
   "name": "Today Jr! - YouTube WPM Speed Control",
   "short_name": "Today Jr!",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "minimum_chrome_version": "111",
   "homepage_url": "https://trevritchie.github.io/today-jr/",
   "description": "Auto-adjusts YouTube speed so every speaker plays at your ideal Words Per Minute. Speeds up slow talkers, skips dead air.",
-  "permissions": ["storage"],
-  "host_permissions": ["https://www.youtube.com/*"],
+  "permissions": ["storage", "activeTab", "scripting"],
+  "host_permissions": ["https://www.youtube.com/*", "https://www.youtube-nocookie.com/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",
@@ -43,19 +48,41 @@
         "default": "Alt+Shift+Down"
       },
       "description": "Decrease target pace by 10 WPM"
+    },
+    "slow-recap": {
+      "suggested_key": {
+        "default": "Alt+Shift+Left"
+      },
+      "description": "Replay last few seconds slowly, then resume auto pace"
     }
   },
   "content_scripts": [
     {
       "matches": ["https://www.youtube.com/*"],
+      "exclude_matches": ["https://www.youtube.com/embed/*"],
       "js": ["content/main-world.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
       "matches": ["https://www.youtube.com/*"],
+      "exclude_matches": ["https://www.youtube.com/embed/*"],
       "js": ["content/isolated-world.js"],
       "run_at": "document_idle",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": ["https://www.youtube.com/embed/*", "https://www.youtube-nocookie.com/embed/*"],
+      "js": ["content/main-world.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://www.youtube.com/embed/*", "https://www.youtube-nocookie.com/embed/*"],
+      "js": ["content/isolated-world.js"],
+      "run_at": "document_idle",
+      "all_frames": true,
       "world": "ISOLATED"
     }
   ]

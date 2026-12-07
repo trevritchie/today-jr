@@ -25,6 +25,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Security audit (high+)
+        run: npm audit --audit-level=high
+
       - name: Lint, format check, typecheck, and unit tests
         run: npm run check
 
@@ -34,10 +37,13 @@ jobs:
       - name: Run real-extension E2E & accessibility suite
         run: npm run test:e2e
 
-      - name: Package Chrome Web Store ZIP
-        run: npm run package
+      - name: Validate Firefox build with Mozilla addons-linter
+        run: npm run lint:firefox
 
-      - name: Upload extension ZIP artifact
+      - name: Package Chrome, Firefox, and AMO source ZIPs
+        run: npm run package:all
+
+      - name: Upload extension ZIP artifacts
         uses: actions/upload-artifact@v4
         with:
           name: today-jr-extension

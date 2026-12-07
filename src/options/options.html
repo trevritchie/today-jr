@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Today Jr! Settings - YouTube WPM Speed Control</title>
+    <link rel="stylesheet" href="../popup/tokens.css" />
+    <link rel="stylesheet" href="../popup/sliders.css" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="options-page">
+      <header class="options-header">
+        <div class="brand-cluster">
+          <img src="../icons/icon-48.png" alt="" width="36" height="36" class="brand-icon" />
+          <div>
+            <div class="title-row">
+              <h1>Today Jr! Settings</h1>
+              <span class="version-pill" id="optionsVersionBadge">v1.2.0</span>
+            </div>
+            <p class="header-sub">
+              Advanced pacing, per-channel &amp; per-site rules, enabled sites, and local JSON
+              backup.
+            </p>
+          </div>
+        </div>
+        <nav class="header-actions" aria-label="Quick links">
+          <button type="button" class="btn-secondary" id="shortcutsBtn">Keyboard Shortcuts</button>
+          <button type="button" class="btn-secondary" id="welcomeBtn">Welcome Guide</button>
+        </nav>
+      </header>
+
+      <section class="card" aria-labelledby="advancedHeading">
+        <div class="card-header">
+          <div>
+            <h2 id="advancedHeading">Advanced Pacing &amp; Comfort</h2>
+            <p class="card-sub">
+              Power-user behavior applied across YouTube watch pages, embeds, and enabled HTML5
+              sites.
+            </p>
+          </div>
+        </div>
+
+        <div class="control-block">
+          <div class="control-row-header">
+            <div class="control-label-group">
+              <label for="fallbackSpeedRange" class="field-label">
+                Fallback Speed (No Captions)
+              </label>
+              <button type="button" class="btn-link" id="resetFallbackBtn" hidden>
+                Reset 1.00×
+              </button>
+            </div>
+            <span class="value-readout" id="fallbackSpeedReadout">1.00×</span>
+          </div>
+          <input
+            type="range"
+            class="range-slider"
+            id="fallbackSpeedRange"
+            min="0.5"
+            max="2.5"
+            step="0.05"
+            value="1.0"
+          />
+          <p class="field-hint">
+            Speed used when a spoken video has no captions or transcript yet (ignored on
+            livestreams, ads, and music).
+          </p>
+        </div>
+
+        <div class="control-block divider-top">
+          <div class="control-row-header">
+            <span class="field-label" id="responsivenessLabel">Pace Responsiveness</span>
+          </div>
+          <div class="segmented" role="group" aria-labelledby="responsivenessLabel">
+            <button type="button" class="seg-btn" data-responsiveness="steady" aria-pressed="false">
+              Steady
+            </button>
+            <button
+              type="button"
+              class="seg-btn"
+              data-responsiveness="balanced"
+              aria-pressed="true"
+            >
+              Balanced
+            </button>
+            <button type="button" class="seg-btn" data-responsiveness="snappy" aria-pressed="false">
+              Snappy
+            </button>
+          </div>
+          <p class="field-hint" id="responsivenessHint">
+            Smooth, natural adaptation that tracks speakers without jarring jumps.
+          </p>
+        </div>
+
+        <div class="switch-row divider-top">
+          <div class="switch-copy">
+            <label for="rewindOnResumeCheck" class="field-label">Smart Rewind on Resume</label>
+            <p class="field-hint" id="rewindOnResumeHint">
+              Automatically rewinds 1.5 seconds when you resume after pausing for 10+ seconds.
+            </p>
+          </div>
+          <label class="switch" aria-label="Toggle Smart Rewind on Resume">
+            <input type="checkbox" id="rewindOnResumeCheck" aria-describedby="rewindOnResumeHint" />
+            <span class="switch-track"></span>
+          </label>
+        </div>
+
+        <div class="switch-row divider-top">
+          <div class="switch-copy">
+            <label for="discountFillersCheck" class="field-label">Speed Through Fillers</label>
+            <p class="field-hint" id="discountFillersHint">
+              Gently speeds up (+10-20%) through hesitation fillers and rambling hedges like um, uh,
+              you know, and basically.
+            </p>
+          </div>
+          <label class="switch" aria-label="Toggle Speed Through Fillers">
+            <input
+              type="checkbox"
+              id="discountFillersCheck"
+              aria-describedby="discountFillersHint"
+            />
+            <span class="switch-track"></span>
+          </label>
+        </div>
+
+        <div class="switch-row divider-top">
+          <div class="switch-copy">
+            <label for="easeTechnicalDensityCheck" class="field-label">
+              Ease on Technical Density
+            </label>
+            <p class="field-hint" id="easeTechnicalDensityHint">
+              Smoothly eases pace (~10-15%) ahead of clustered numbers, acronyms, code identifiers,
+              and dense technical terms.
+            </p>
+          </div>
+          <label class="switch" aria-label="Toggle Ease on Technical Density">
+            <input
+              type="checkbox"
+              id="easeTechnicalDensityCheck"
+              aria-describedby="easeTechnicalDensityHint"
+            />
+            <span class="switch-track"></span>
+          </label>
+        </div>
+
+        <div class="control-block divider-top">
+          <div class="control-row-header">
+            <span class="field-label">Slow-Mo Recap (Alt+Shift+Left)</span>
+          </div>
+          <div class="recap-grid">
+            <div class="recap-field">
+              <div class="control-row-header">
+                <label for="recapBackRange" class="sub-field-label">Rewind Window</label>
+                <span class="value-readout" id="recapBackReadout">5s</span>
+              </div>
+              <input
+                type="range"
+                class="range-slider"
+                id="recapBackRange"
+                min="2"
+                max="15"
+                step="1"
+                value="5"
+              />
+            </div>
+            <div class="recap-field">
+              <div class="control-row-header">
+                <label for="recapSpeedRange" class="sub-field-label">Recap Speed</label>
+                <span class="value-readout" id="recapSpeedReadout">1.00×</span>
+              </div>
+              <input
+                type="range"
+                class="range-slider"
+                id="recapSpeedRange"
+                min="0.5"
+                max="1.25"
+                step="0.05"
+                value="1.0"
+              />
+            </div>
+          </div>
+          <p class="field-hint">
+            Replays the last few seconds slowly, then automatically resumes adaptive Today Jr! speed
+            once caught up.
+          </p>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="categoriesHeading">
+        <div class="card-header">
+          <div class="title-row">
+            <h2 id="categoriesHeading">YouTube Category Rules</h2>
+            <span class="count-pill" id="categoryRulesCountBadge">0</span>
+          </div>
+          <p class="card-sub">
+            Auto-pause or assign a custom target WPM by YouTube video category. Music stays
+            controlled by Play Music at 1.0×, and explicit per-channel rules always take priority.
+          </p>
+        </div>
+
+        <div
+          id="categoryQuickPresets"
+          class="preset-chips-row"
+          role="group"
+          aria-label="Quick category rule presets"
+        >
+          <button type="button" class="chip-btn" data-cat-preset="Comedy" data-cat-mode="off">
+            + Pause Comedy
+          </button>
+          <button
+            type="button"
+            class="chip-btn"
+            data-cat-preset="Film &amp; Animation"
+            data-cat-mode="off"
+          >
+            + Pause Film &amp; Animation
+          </button>
+          <button
+            type="button"
+            class="chip-btn"
+            data-cat-preset="Entertainment"
+            data-cat-mode="off"
+          >
+            + Pause Entertainment
+          </button>
+          <button
+            type="button"
+            class="chip-btn"
+            data-cat-preset="Education"
+            data-cat-mode="custom"
+            data-cat-wpm="210"
+          >
+            + Education 210 wpm
+          </button>
+        </div>
+
+        <form id="addCategoryRuleForm" class="category-form">
+          <label for="categorySelect" class="sr-only">YouTube category</label>
+          <select id="categorySelect" class="select-input"></select>
+          <label for="categoryModeSelect" class="sr-only">Category rule mode</label>
+          <select id="categoryModeSelect" class="select-input">
+            <option value="off">Pause at 1.0×</option>
+            <option value="custom">Custom WPM</option>
+          </select>
+          <label for="categoryWpmInput" class="sr-only">Category target WPM</label>
+          <input
+            type="number"
+            id="categoryWpmInput"
+            class="text-input wpm-input"
+            min="80"
+            max="450"
+            step="5"
+            value="190"
+            hidden
+          />
+          <button type="submit" class="btn-primary" id="addCategoryRuleBtn">Add Rule</button>
+        </form>
+
+        <ul id="categoryRulesList" class="item-list" role="list"></ul>
+        <div id="categoryRulesEmptyState" class="empty-state" role="status" hidden>
+          No category rules yet. Add a quick preset or pick a category above.
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="rulesHeading">
+        <div class="card-header">
+          <div class="title-row">
+            <h2 id="rulesHeading">Channel &amp; Site Rules</h2>
+            <span class="count-pill" id="rulesCountBadge">0</span>
+          </div>
+          <p class="card-sub">
+            Review, adjust WPM, pause, or reset any saved YouTube channel or website override.
+          </p>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-wrap">
+            <label for="rulesSearchInput" class="sr-only">Search channel and site rules</label>
+            <input
+              type="search"
+              id="rulesSearchInput"
+              class="text-input"
+              placeholder="Search channels or sites..."
+            />
+          </div>
+          <div class="segmented filter-group" role="group" aria-label="Filter rules by mode">
+            <button type="button" class="seg-btn" data-rule-filter="all" aria-pressed="true">
+              All
+            </button>
+            <button type="button" class="seg-btn" data-rule-filter="custom" aria-pressed="false">
+              Custom
+            </button>
+            <button type="button" class="seg-btn" data-rule-filter="paused" aria-pressed="false">
+              Paused
+            </button>
+          </div>
+        </div>
+
+        <ul id="rulesList" class="item-list" role="list"></ul>
+        <div id="rulesEmptyState" class="empty-state" role="status" hidden>
+          No custom or paused channel rules yet.
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="sitesHeading">
+        <div class="card-header">
+          <div class="title-row">
+            <h2 id="sitesHeading">Enabled Websites (HTML5 Players)</h2>
+            <span class="count-pill" id="sitesCountBadge">0</span>
+          </div>
+          <p class="card-sub">
+            Built-in YouTube Desktop and embedded YouTube players are always enabled. Add or revoke
+            optional access for other websites here.
+          </p>
+        </div>
+
+        <form id="addSiteForm" class="add-site-form" novalidate>
+          <label for="addSiteInput" class="sr-only">Website domain or URL</label>
+          <input
+            type="text"
+            id="addSiteInput"
+            class="text-input"
+            placeholder="e.g. coursera.org or vimeo.com"
+          />
+          <button type="submit" class="btn-primary" id="addSiteBtn">Add Site</button>
+        </form>
+        <p id="addSiteError" class="field-error" role="alert" hidden></p>
+
+        <div id="pendingImportSitesBanner" class="pending-banner" hidden>
+          <span class="pending-copy" id="pendingImportSitesText">
+            Imported backup lists sites without active browser permission.
+          </span>
+          <button type="button" class="btn-primary btn-sm" id="grantImportedSitesBtn">
+            Grant Access
+          </button>
+        </div>
+
+        <ul id="sitesList" class="item-list" role="list"></ul>
+        <div id="sitesEmptyState" class="empty-state" role="status" hidden>
+          No extra websites enabled. Open Today Jr! on any captioned HTML5 site or add a domain
+          above.
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="backupHeading">
+        <div class="card-header">
+          <div>
+            <h2 id="backupHeading">Backup, Restore &amp; Reset</h2>
+            <p class="card-sub">
+              Move settings and channel rules between Chrome and Firefox using a local JSON file, or
+              reset everything to defaults.
+            </p>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn-secondary" id="exportSettingsBtn">
+            Export Settings (.json)
+          </button>
+          <button type="button" class="btn-secondary" id="importSettingsBtn">
+            Import Settings (.json)
+          </button>
+          <label for="importFileInput" class="sr-only">Choose settings backup JSON file</label>
+          <input type="file" id="importFileInput" accept=".json,application/json" hidden />
+          <button type="button" class="btn-danger" id="resetAllSettingsBtn" data-confirming="false">
+            Reset All Settings
+          </button>
+        </div>
+
+        <div
+          id="backupStatusBanner"
+          class="backup-banner"
+          role="status"
+          aria-live="polite"
+          data-tone="success"
+          hidden
+        ></div>
+      </section>
+
+      <footer class="options-footer">
+        <span>100% local in your browser. Zero tracking or external servers.</span>
+        <nav class="footer-links" aria-label="Resources">
+          <a
+            href="https://trevritchie.github.io/today-jr/privacy.html"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Privacy Policy
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href="https://github.com/trevritchie/today-jr/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Report an Issue
+          </a>
+        </nav>
+      </footer>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>

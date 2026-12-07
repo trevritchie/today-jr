@@ -1,21 +1,11 @@
 import {
-  describeChannelMode,
-  getChannelMode,
   resolveEffectiveSettings,
   setChannelControlMode,
   updateScopedPaceSettings,
 } from '../core/channel-settings';
 import {
-  formatClockRemaining,
-  formatCompactSaved,
-  formatFinishTime,
-  formatSavedDeltaLabel,
-  formatShortStat,
-} from '../core/duration-predictor';
-import {
   ChannelControlMode,
   ChannelPaceSettings,
-  ControllerStatus,
   DEFAULT_SETTINGS,
   LifetimeStats,
   OPTIMAL_LEARNING_WPM,
@@ -24,307 +14,92 @@ import {
   TodayJrSettings,
   VideoTelemetry,
 } from '../core/types';
+import { resolveDualSpeedBounds, SPEED_AXIS_MAX, SPEED_AXIS_MIN } from '../core/ui-helpers';
+import {
+  getExt,
+  hasOriginPermission,
+  hasYouTubeHostPermission,
+  openOptionsPage,
+  openShortcutSettings,
+  requestOriginPermission,
+  requestYouTubeHostPermission,
+} from '../shared/browser-api';
 import { createSettingsWriter, loadSettings, onSettingsChanged } from '../shared/settings-store';
+import { isYouTubeUrl, normalizeSiteOriginPattern } from '../shared/site-permissions';
 import {
   createEmptyLifetimeStats,
   loadLifetimeStats,
   onStatsChanged,
   resetLifetimeStats,
-  summarizeStats,
 } from '../shared/stats-store';
+import { getPopupElements } from './dom';
+import { createPopupLiveTools } from './live-tools';
 import {
-  describeSilenceMode,
-  isOptimalLearningWpm,
-  resolveDualSpeedBounds,
-  resolveDualThumbZIndices,
-  sliderFillPercent,
-  SPEED_AXIS_MAX,
-  SPEED_AXIS_MIN,
-} from '../core/ui-helpers';
+  ActiveSiteContext,
+  clearResetConfirmationUi,
+  renderSettingsView,
+  renderShortcutBadge,
+  renderStatsView,
+  renderTelemetryView,
+  ScopeTarget,
+} from './render';
+
+const DEFAULT_EMPTY_MESSAGE = 'Waiting for a YouTube video · Settings synced';
+const els = getPopupElements();
+const settingsWriter = createSettingsWriter({ throttleMs: 1000 });
+const autoInjectedTabs = new Set<number>();
 
 let currentSettings: TodayJrSettings = { ...DEFAULT_SETTINGS };
 let lifetimeStats: LifetimeStats = createEmptyLifetimeStats();
 let lastTelemetry: VideoTelemetry | null = null;
 let activeTabId: number | null = null;
-let activeChannel: { id: string; name: string } | null = null;
+let activeChannel: ScopeTarget | null = null;
+let activeSiteContext: ActiveSiteContext | null = null;
 let unsubscribeSettings: (() => void) | null = null;
 let unsubscribeStats: (() => void) | null = null;
 let telemetryIntervalId: number | null = null;
 let quickPollTimer: number | null = null;
 let resetConfirmTimer: number | null = null;
-const settingsWriter = createSettingsWriter({ throttleMs: 1000 });
 
-function byId<T extends HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`Missing popup element #${id}`);
-  return el as T;
-}
-
-const appRoot = byId<HTMLElement>('appRoot');
-const masterStateLabel = byId<HTMLSpanElement>('masterStateLabel');
-const enabledToggle = byId<HTMLInputElement>('enabledToggle');
-
-const channelScopeBanner = byId<HTMLDivElement>('channelScopeBanner');
-const channelScopeLabel = byId<HTMLSpanElement>('channelScopeLabel');
-const scopeUseGlobalBtn = byId<HTMLButtonElement>('scopeUseGlobalBtn');
-
-const noVideoView = byId<HTMLDivElement>('noVideoView');
-const liveVideoView = byId<HTMLDivElement>('liveVideoView');
-const videoMetaLine = byId<HTMLSpanElement>('videoMetaLine');
-const statusBadgeEl = byId<HTMLSpanElement>('statusBadge');
-const speakerWpmEl = byId<HTMLSpanElement>('speakerWpmVal');
-const appliedRateEl = byId<HTMLSpanElement>('appliedRateVal');
-const timeSavedEl = byId<HTMLSpanElement>('timeSavedVal');
-const forecastRow = byId<HTMLDivElement>('forecastRow');
-const remainingAdjustedVal = byId<HTMLElement>('remainingAdjustedVal');
-const remainingDiffVal = byId<HTMLSpanElement>('remainingDiffVal');
-const finishTimeVal = byId<HTMLSpanElement>('finishTimeVal');
-const manualOverrideBar = byId<HTMLDivElement>('manualOverrideBar');
-const resumeAutoBtn = byId<HTMLButtonElement>('resumeAutoBtn');
-
-const wpmStepDown = byId<HTMLButtonElement>('wpmStepDown');
-const wpmStepUp = byId<HTMLButtonElement>('wpmStepUp');
-const targetWpmNumber = byId<HTMLSpanElement>('targetWpmNumber');
-const targetWpmRange = byId<HTMLInputElement>('targetWpmRange');
-const optimalBadgeNote = byId<HTMLSpanElement>('optimalBadgeNote');
-const resetOptimalWpmBtn = byId<HTMLButtonElement>('resetOptimalWpmBtn');
-const presetButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.preset-btn'));
-
-const speedBoundsReadout = byId<HTMLSpanElement>('speedBoundsReadout');
-const dualRangeTrack = byId<HTMLDivElement>('dualRangeTrack');
-const dualRangeFill = byId<HTMLDivElement>('dualRangeFill');
-const minSpeedRange = byId<HTMLInputElement>('minSpeedRange');
-const maxSpeedRange = byId<HTMLInputElement>('maxSpeedRange');
-
-const silenceButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-silence]'));
-const silenceHintText = byId<HTMLParagraphElement>('silenceHintText');
-const boostSpeedRow = byId<HTMLDivElement>('boostSpeedRow');
-const silenceBoostRange = byId<HTMLInputElement>('silenceBoostRange');
-const silenceBoostReadout = byId<HTMLSpanElement>('silenceBoostReadout');
-
-const autoSkipMusicCheck = byId<HTMLInputElement>('autoSkipMusicCheck');
-const showToolbarBadgeCheck = byId<HTMLInputElement>('showToolbarBadgeCheck');
-const showPlayerTimeLeftCheck = byId<HTMLInputElement>('showPlayerTimeLeftCheck');
-const activeChannelName = byId<HTMLSpanElement>('activeChannelName');
-const channelModeControl = byId<HTMLDivElement>('channelModeControl');
-const channelModeButtons = Array.from(
-  document.querySelectorAll<HTMLButtonElement>('[data-channel-mode]'),
-);
-const channelHintText = byId<HTMLParagraphElement>('channelHintText');
-const statTodayVal = byId<HTMLSpanElement>('statTodayVal');
-const statWeekVal = byId<HTMLSpanElement>('statWeekVal');
-const statAllTimeVal = byId<HTMLSpanElement>('statAllTimeVal');
-const statAllTimeLbl = byId<HTMLSpanElement>('statAllTimeLbl');
-const resetStatsBtn = byId<HTMLButtonElement>('resetStatsBtn');
-const shortcutToggleWrap = byId<HTMLSpanElement>('shortcutToggleWrap');
-const shortcutWpmWrap = byId<HTMLSpanElement>('shortcutWpmWrap');
-const customizeShortcutsBtn = byId<HTMLButtonElement>('customizeShortcutsBtn');
-
-function formatStatusLabel(status: ControllerStatus): { label: string; tone: string } {
-  switch (status) {
-    case 'speaking':
-      return { label: 'Speaking', tone: 'active' };
-    case 'short_pause':
-      return { label: 'Short Pause', tone: 'active' };
-    case 'silence_natural':
-      return { label: 'Silence 1.0×', tone: 'idle' };
-    case 'silence_hold':
-      return { label: 'Hold Speed', tone: 'active' };
-    case 'silence_boost':
-      return { label: 'Skipping Air', tone: 'boost' };
-    case 'pre_brake':
-      return { label: 'Pre-Braking', tone: 'boost' };
-    case 'music_bypass':
-      return { label: 'Music 1.0×', tone: 'idle' };
-    case 'ad_bypass':
-      return { label: 'Ad Bypass', tone: 'idle' };
-    case 'manual_override':
-      return { label: 'Manual', tone: 'manual' };
-    case 'channel_ignored':
-      return { label: 'Channel Paused', tone: 'idle' };
-    case 'no_captions':
-      return { label: 'No Captions', tone: 'idle' };
-    case 'disabled':
-      return { label: 'Off', tone: 'idle' };
-    default:
-      return { label: 'Idle', tone: 'idle' };
-  }
-}
-
-function getDisplayedSettings(): TodayJrSettings {
-  return resolveEffectiveSettings(currentSettings, activeChannel?.id);
-}
-
-function syncThumbZIndices(displayed: TodayJrSettings): void {
-  const { minZ, maxZ } = resolveDualThumbZIndices(displayed.minSpeed, displayed.maxSpeed);
-  minSpeedRange.style.zIndex = minZ;
-  maxSpeedRange.style.zIndex = maxZ;
-}
-
-function renderSettingsUi(): void {
-  const channelMode = activeChannel ? getChannelMode(currentSettings, activeChannel.id) : 'global';
-  const displayed =
-    activeChannel && channelMode === 'custom'
-      ? resolveEffectiveSettings(currentSettings, activeChannel.id)
-      : currentSettings;
-
-  appRoot.dataset.enabled = currentSettings.enabled ? 'true' : 'false';
-  appRoot.dataset.channelOff = channelMode === 'off' ? 'true' : 'false';
-  enabledToggle.checked = currentSettings.enabled;
-  masterStateLabel.textContent = currentSettings.enabled ? 'On' : 'Off';
-
-  if (activeChannel && channelMode === 'custom') {
-    channelScopeBanner.hidden = false;
-    channelScopeLabel.textContent = `Editing ${activeChannel.name}`;
-  } else {
-    channelScopeBanner.hidden = true;
-  }
-
-  targetWpmNumber.textContent = String(displayed.targetWpm);
-  targetWpmRange.value = String(displayed.targetWpm);
-  const wpmFrac = sliderFillPercent(displayed.targetWpm, 100, 360) / 100;
-  targetWpmRange.style.setProperty('--fill-frac', String(wpmFrac));
-
-  const atOptimal = isOptimalLearningWpm(displayed.targetWpm);
-  optimalBadgeNote.hidden = !atOptimal;
-  resetOptimalWpmBtn.hidden = atOptimal;
-
-  for (const btn of presetButtons) {
-    const isSelected = Number(btn.dataset.wpm) === displayed.targetWpm;
-    btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
-  }
-
-  const bounds = resolveDualSpeedBounds('min', displayed.minSpeed, displayed.maxSpeed);
-  minSpeedRange.value = String(bounds.minSpeed);
-  maxSpeedRange.value = String(bounds.maxSpeed);
-  dualRangeFill.style.setProperty('--min-frac', String(bounds.minPct / 100));
-  dualRangeFill.style.setProperty('--max-frac', String(bounds.maxPct / 100));
-  speedBoundsReadout.textContent = `${bounds.minSpeed.toFixed(2)}× to ${bounds.maxSpeed.toFixed(2)}×`;
-  syncThumbZIndices(displayed);
-
-  for (const btn of silenceButtons) {
-    const isSelected = btn.dataset.silence === displayed.silenceMode;
-    btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
-  }
-
-  silenceHintText.textContent = describeSilenceMode(
-    displayed.silenceMode,
-    displayed.silenceBoostSpeed,
-  );
-
-  boostSpeedRow.hidden = displayed.silenceMode !== 'boost';
-  silenceBoostRange.value = String(displayed.silenceBoostSpeed);
-  silenceBoostReadout.textContent = `${displayed.silenceBoostSpeed.toFixed(2)}×`;
-  const boostFrac = sliderFillPercent(displayed.silenceBoostSpeed, 1.25, 4.0) / 100;
-  silenceBoostRange.style.setProperty('--fill-frac', String(boostFrac));
-
-  autoSkipMusicCheck.checked = displayed.autoSkipMusic;
-  showToolbarBadgeCheck.checked = currentSettings.showToolbarBadge;
-  showPlayerTimeLeftCheck.checked = currentSettings.showPlayerTimeLeft;
-
-  if (activeChannel) {
-    activeChannelName.hidden = false;
-    activeChannelName.textContent = activeChannel.name;
-    channelModeControl.hidden = false;
-    for (const btn of channelModeButtons) {
-      btn.setAttribute('aria-pressed', btn.dataset.channelMode === channelMode ? 'true' : 'false');
-    }
-    channelHintText.textContent = describeChannelMode(channelMode, activeChannel.name);
-  } else {
-    activeChannelName.hidden = true;
-    channelModeControl.hidden = true;
-    channelHintText.textContent = 'Open a YouTube video to customize settings for a channel.';
-  }
-}
+const liveTools = createPopupLiveTools(els, (nextTelemetry) => {
+  applyTelemetry(nextTelemetry);
+});
 
 function clearResetConfirmation(): void {
   if (resetConfirmTimer !== null) {
     window.clearTimeout(resetConfirmTimer);
     resetConfirmTimer = null;
   }
-  resetStatsBtn.dataset.confirming = 'false';
-  resetStatsBtn.textContent = 'Reset';
+  clearResetConfirmationUi(els.resetStatsBtn);
 }
 
-function renderStatsUi(): void {
-  const summary = summarizeStats(lifetimeStats, lastTelemetry?.unsavedDeltaSec ?? 0);
-  statTodayVal.textContent = formatShortStat(summary.todaySavedSec);
-  statWeekVal.textContent = formatShortStat(summary.weekSavedSec);
-  statAllTimeVal.textContent = formatShortStat(summary.allTimeSavedSec);
-  statAllTimeLbl.title =
-    summary.totalVideos > 0 ? `${summary.totalVideos} videos paced` : 'All-time saved';
-
-  const hasData = Math.abs(summary.allTimeSavedSec) >= 1 || summary.totalVideos > 0;
-  resetStatsBtn.hidden = !hasData;
-  if (!hasData) {
-    clearResetConfirmation();
-  }
+function getDisplayedSettings(): TodayJrSettings {
+  return resolveEffectiveSettings(currentSettings, activeChannel?.id);
 }
 
-function renderTelemetryUi(telemetry: VideoTelemetry | null): void {
+function renderSettings(): void {
+  renderSettingsView(els, currentSettings, activeChannel, activeSiteContext);
+}
+
+function renderStats(): void {
+  renderStatsView(els, lifetimeStats, lastTelemetry?.unsavedDeltaSec ?? 0, clearResetConfirmation);
+}
+
+function applyTelemetry(
+  telemetry: VideoTelemetry | null,
+  emptyMessage = DEFAULT_EMPTY_MESSAGE,
+): void {
   lastTelemetry = telemetry;
-  renderStatsUi();
-
-  if (telemetry?.youtubeTheme === 'light' || telemetry?.youtubeTheme === 'dark') {
-    document.documentElement.dataset.theme = telemetry.youtubeTheme;
-  } else {
-    delete document.documentElement.dataset.theme;
-  }
-
-  const nextChannel =
-    telemetry && telemetry.videoId && telemetry.channelId
-      ? { id: telemetry.channelId, name: telemetry.channelName || telemetry.channelId }
-      : null;
-  const channelChanged =
-    nextChannel?.id !== activeChannel?.id || nextChannel?.name !== activeChannel?.name;
-  activeChannel = nextChannel;
-
-  if (!telemetry || !telemetry.videoId) {
-    noVideoView.hidden = false;
-    liveVideoView.hidden = true;
-    forecastRow.hidden = true;
-    if (channelChanged) renderSettingsUi();
-    return;
-  }
-
-  noVideoView.hidden = true;
-  liveVideoView.hidden = false;
-
-  const channelPrefix = telemetry.channelName ? `${telemetry.channelName} · ` : '';
-  videoMetaLine.textContent = `${channelPrefix}${telemetry.title || 'YouTube Video'}`;
-
-  const statusMeta = formatStatusLabel(telemetry.status);
-  statusBadgeEl.textContent = statusMeta.label;
-  statusBadgeEl.dataset.tone = statusMeta.tone;
-
-  speakerWpmEl.textContent =
-    telemetry.speakerWpm !== null
-      ? `${telemetry.speakerWpm}`
-      : telemetry.averageVideoWpm
-        ? `~${telemetry.averageVideoWpm}`
-        : '-';
-  appliedRateEl.textContent = `${telemetry.appliedRate.toFixed(2)}×`;
-  timeSavedEl.textContent = formatCompactSaved(telemetry.timeSavedSec);
-
-  const forecast = telemetry.forecast;
-  if (forecast) {
-    forecastRow.hidden = false;
-    const approx = forecast.isApproximate ? '~' : '';
-    remainingAdjustedVal.textContent = `${approx}${formatClockRemaining(forecast.predictedRemainingWallSec)}`;
-    const hasDiff = Math.abs(forecast.predictedRemainingSavedSec) >= 1;
-    remainingDiffVal.textContent = hasDiff
-      ? `(was ${formatClockRemaining(forecast.rawRemainingSec)} · ${formatSavedDeltaLabel(forecast.predictedRemainingSavedSec)})`
-      : '';
-    finishTimeVal.textContent = `Ends ${formatFinishTime(forecast.predictedRemainingWallSec)}`;
-  } else {
-    forecastRow.hidden = true;
-  }
-
-  manualOverrideBar.hidden = telemetry.status !== 'manual_override';
-
-  if (channelChanged) {
-    renderSettingsUi();
-  }
+  activeChannel = renderTelemetryView(els, {
+    telemetry,
+    emptyMessage,
+    currentSettings,
+    lifetimeStats,
+    prevChannel: activeChannel,
+    activeSiteContext,
+    onClearResetConfirmation: clearResetConfirmation,
+  });
+  liveTools.syncTelemetry(telemetry, activeTabId);
 }
 
 function scheduleQuickTelemetryRefresh(): void {
@@ -339,101 +114,232 @@ function scheduleQuickTelemetryRefresh(): void {
 
 function saveSettings(next: TodayJrSettings, immediate = true): void {
   currentSettings = settingsWriter.save(next);
-  renderSettingsUi();
+  renderSettings();
   if (immediate) {
     void settingsWriter.flush();
     scheduleQuickTelemetryRefresh();
   }
 }
 
+function savePacePatch(patch: Partial<ChannelPaceSettings>, immediate = true): void {
+  if (
+    'targetWpm' in patch &&
+    lastTelemetry?.videoTargetWpmOverride != null &&
+    activeTabId !== null
+  ) {
+    void (async () => {
+      try {
+        await getExt().tabs.sendMessage(activeTabId as number, {
+          type: 'TJ_CLEAR_FIT_TO_TIME',
+        } satisfies RuntimeMessage);
+      } catch {
+        // Ignore if active tab changed
+      }
+    })();
+  }
+  saveSettings(updateScopedPaceSettings(currentSettings, activeChannel?.id, patch), immediate);
+}
+
 async function pollActiveTabTelemetry(): Promise<void> {
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab || typeof tab.id !== 'number' || !tab.url?.startsWith('https://www.youtube.com/')) {
+    const ext = getExt();
+    const [tab] = await ext.tabs.query({ active: true, currentWindow: true });
+    if (!tab || typeof tab.id !== 'number' || !tab.url) {
       activeTabId = null;
-      renderTelemetryUi(null);
+      activeSiteContext = null;
+      applyTelemetry(null);
       return;
     }
 
     activeTabId = tab.id;
-    const msg: RuntimeMessage = { type: 'TJ_GET_TELEMETRY' };
-    const response = (await chrome.tabs.sendMessage(tab.id, msg)) as
-      { telemetry?: VideoTelemetry; settings?: TodayJrSettings } | undefined;
+    if (isYouTubeUrl(tab.url)) {
+      activeSiteContext = null;
+      const response = (await ext.tabs.sendMessage(tab.id, {
+        type: 'TJ_GET_TELEMETRY',
+      } satisfies RuntimeMessage)) as { telemetry?: VideoTelemetry } | undefined;
+      applyTelemetry(response?.telemetry ?? null);
+      return;
+    }
 
-    if (response?.telemetry) {
-      renderTelemetryUi(response.telemetry);
-    } else {
-      renderTelemetryUi(null);
+    const siteInfo = normalizeSiteOriginPattern(tab.url);
+    if (!siteInfo) {
+      activeSiteContext = null;
+      applyTelemetry(null);
+      return;
+    }
+
+    const granted = await hasOriginPermission(siteInfo.originPattern, false);
+    if (!granted) {
+      try {
+        const embedRes = (await ext.tabs.sendMessage(tab.id, {
+          type: 'TJ_GET_TELEMETRY',
+        } satisfies RuntimeMessage)) as { telemetry?: VideoTelemetry } | undefined;
+        if (embedRes?.telemetry?.videoId && embedRes.telemetry.sourceKind !== 'generic') {
+          activeSiteContext = null;
+          applyTelemetry(embedRes.telemetry);
+          return;
+        }
+      } catch {
+        // No active YouTube embed responding on this tab
+      }
+      activeSiteContext = { ...siteInfo, tabId: tab.id, permissionGranted: false };
+      applyTelemetry(null);
+      return;
+    }
+
+    activeSiteContext = { ...siteInfo, tabId: tab.id, permissionGranted: true };
+    const emptySiteMsg = `No captioned HTML5 video detected on ${siteInfo.hostname}`;
+    try {
+      const response = (await ext.tabs.sendMessage(tab.id, {
+        type: 'TJ_GET_TELEMETRY',
+      } satisfies RuntimeMessage)) as { telemetry?: VideoTelemetry } | undefined;
+      if (response?.telemetry?.videoId && response.telemetry.sourceKind !== 'generic') {
+        activeSiteContext = null;
+      }
+      applyTelemetry(response?.telemetry ?? null, emptySiteMsg);
+    } catch {
+      if (!autoInjectedTabs.has(tab.id)) {
+        autoInjectedTabs.add(tab.id);
+        void (async () => {
+          try {
+            await ext.runtime.sendMessage({
+              type: 'TJ_SYNC_SITE_SCRIPTS',
+              tabId: tab.id,
+              originPattern: siteInfo.originPattern,
+            } satisfies RuntimeMessage);
+          } catch {
+            // Worker may initialize asynchronously on next poll
+          }
+        })();
+        scheduleQuickTelemetryRefresh();
+      }
+      applyTelemetry(null, emptySiteMsg);
     }
   } catch {
-    renderTelemetryUi(null);
+    applyTelemetry(null);
   }
 }
 
-function savePacePatch(patch: Partial<ChannelPaceSettings>, immediate = true): void {
-  saveSettings(updateScopedPaceSettings(currentSettings, activeChannel?.id, patch), immediate);
-}
-
 function wireEventListeners(): void {
-  enabledToggle.addEventListener('change', () => {
-    saveSettings({ ...currentSettings, enabled: enabledToggle.checked });
+  els.enabledToggle.addEventListener('change', () => {
+    saveSettings({ ...currentSettings, enabled: els.enabledToggle.checked });
   });
 
-  scopeUseGlobalBtn.addEventListener('click', () => {
+  els.scopeUseGlobalBtn.addEventListener('click', () => {
     if (!activeChannel) return;
     saveSettings(
       setChannelControlMode(currentSettings, activeChannel.id, activeChannel.name, 'global'),
     );
   });
 
-  wpmStepDown.addEventListener('click', () => {
+  els.grantPermissionBtn.addEventListener('click', () => {
+    const reqPromise = requestYouTubeHostPermission();
+    void (async () => {
+      const granted = await reqPromise;
+      els.permissionBanner.hidden = granted;
+      if (granted) {
+        void pollActiveTabTelemetry();
+      }
+    })();
+  });
+
+  els.enableSiteBtn.addEventListener('click', () => {
+    const site = activeSiteContext;
+    if (!site) return;
+    // Call permissions.request synchronously inside the click callback to preserve user gesture
+    const reqPromise = requestOriginPermission(site.originPattern);
+    void (async () => {
+      const granted = await reqPromise;
+      if (!granted) return;
+      site.permissionGranted = true;
+      autoInjectedTabs.add(site.tabId);
+      try {
+        await getExt().runtime.sendMessage({
+          type: 'TJ_SYNC_SITE_SCRIPTS',
+          tabId: site.tabId,
+          originPattern: site.originPattern,
+        } satisfies RuntimeMessage);
+      } catch {
+        // Background onAdded listener also registers & injects cleanly
+      }
+      scheduleQuickTelemetryRefresh();
+    })();
+  });
+
+  els.revokeSiteBtn.addEventListener('click', () => {
+    const site = activeSiteContext;
+    if (!site || !site.permissionGranted) return;
+    void (async () => {
+      try {
+        await getExt().runtime.sendMessage({
+          type: 'TJ_REVOKE_SITE',
+          originPattern: site.originPattern,
+        } satisfies RuntimeMessage);
+      } catch {
+        // Ignore if worker inactive
+      }
+      autoInjectedTabs.delete(site.tabId);
+      activeChannel = null;
+      await pollActiveTabTelemetry();
+    })();
+  });
+
+  els.wpmStepDown.addEventListener('click', () => {
     savePacePatch({ targetWpm: getDisplayedSettings().targetWpm - 5 });
   });
 
-  wpmStepUp.addEventListener('click', () => {
+  els.wpmStepUp.addEventListener('click', () => {
     savePacePatch({ targetWpm: getDisplayedSettings().targetWpm + 5 });
   });
 
-  targetWpmRange.addEventListener('input', () => {
-    savePacePatch({ targetWpm: Number(targetWpmRange.value) }, false);
+  els.targetWpmRange.addEventListener('input', () => {
+    savePacePatch({ targetWpm: Number(els.targetWpmRange.value) }, false);
   });
-  targetWpmRange.addEventListener('change', () => {
+  els.targetWpmRange.addEventListener('change', () => {
     void settingsWriter.flush();
   });
 
-  resetOptimalWpmBtn.addEventListener('click', () => {
+  els.resetOptimalWpmBtn.addEventListener('click', () => {
     savePacePatch({ targetWpm: OPTIMAL_LEARNING_WPM });
   });
 
-  for (const btn of presetButtons) {
+  for (const btn of els.presetButtons) {
     btn.addEventListener('click', () => {
       const wpm = Number(btn.dataset.wpm ?? OPTIMAL_LEARNING_WPM);
       savePacePatch({ targetWpm: wpm });
     });
   }
 
-  minSpeedRange.addEventListener('input', () => {
+  els.minSpeedRange.addEventListener('input', () => {
     const displayed = getDisplayedSettings();
-    const bounds = resolveDualSpeedBounds('min', Number(minSpeedRange.value), displayed.maxSpeed);
-    minSpeedRange.value = String(bounds.minSpeed);
+    const bounds = resolveDualSpeedBounds(
+      'min',
+      Number(els.minSpeedRange.value),
+      displayed.maxSpeed,
+    );
+    els.minSpeedRange.value = String(bounds.minSpeed);
     savePacePatch({ minSpeed: bounds.minSpeed, maxSpeed: bounds.maxSpeed }, false);
   });
-  minSpeedRange.addEventListener('change', () => {
+  els.minSpeedRange.addEventListener('change', () => {
     void settingsWriter.flush();
   });
 
-  maxSpeedRange.addEventListener('input', () => {
+  els.maxSpeedRange.addEventListener('input', () => {
     const displayed = getDisplayedSettings();
-    const bounds = resolveDualSpeedBounds('max', displayed.minSpeed, Number(maxSpeedRange.value));
-    maxSpeedRange.value = String(bounds.maxSpeed);
+    const bounds = resolveDualSpeedBounds(
+      'max',
+      displayed.minSpeed,
+      Number(els.maxSpeedRange.value),
+    );
+    els.maxSpeedRange.value = String(bounds.maxSpeed);
     savePacePatch({ minSpeed: bounds.minSpeed, maxSpeed: bounds.maxSpeed }, false);
   });
-  maxSpeedRange.addEventListener('change', () => {
+  els.maxSpeedRange.addEventListener('change', () => {
     void settingsWriter.flush();
   });
 
-  dualRangeTrack.addEventListener('click', (event: MouseEvent) => {
-    const rect = dualRangeTrack.getBoundingClientRect();
+  els.dualRangeTrack.addEventListener('click', (event: MouseEvent) => {
+    const rect = els.dualRangeTrack.getBoundingClientRect();
     if (rect.width <= 0) return;
     const displayed = getDisplayedSettings();
     const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
@@ -450,36 +356,42 @@ function wireEventListeners(): void {
     savePacePatch({ minSpeed: bounds.minSpeed, maxSpeed: bounds.maxSpeed });
   });
 
-  for (const btn of silenceButtons) {
+  for (const btn of els.silenceButtons) {
     btn.addEventListener('click', () => {
-      const mode = btn.dataset.silence as SilenceMode;
-      savePacePatch({ silenceMode: mode });
+      savePacePatch({ silenceMode: btn.dataset.silence as SilenceMode });
     });
   }
 
-  silenceBoostRange.addEventListener('input', () => {
-    savePacePatch({ silenceBoostSpeed: Number(silenceBoostRange.value) }, false);
+  els.silenceBoostRange.addEventListener('input', () => {
+    savePacePatch({ silenceBoostSpeed: Number(els.silenceBoostRange.value) }, false);
   });
-  silenceBoostRange.addEventListener('change', () => {
+  els.silenceBoostRange.addEventListener('change', () => {
     void settingsWriter.flush();
   });
 
-  autoSkipMusicCheck.addEventListener('change', () => {
-    savePacePatch({ autoSkipMusic: autoSkipMusicCheck.checked });
+  els.autoSkipMusicCheck.addEventListener('change', () => {
+    savePacePatch({ autoSkipMusic: els.autoSkipMusicCheck.checked });
   });
 
-  showToolbarBadgeCheck.addEventListener('change', () => {
-    saveSettings({ ...currentSettings, showToolbarBadge: showToolbarBadgeCheck.checked });
+  els.showToolbarBadgeCheck.addEventListener('change', () => {
+    saveSettings({ ...currentSettings, showToolbarBadge: els.showToolbarBadgeCheck.checked });
   });
 
-  showPlayerTimeLeftCheck.addEventListener('change', () => {
-    saveSettings({ ...currentSettings, showPlayerTimeLeft: showPlayerTimeLeftCheck.checked });
+  els.showPlayerTimeLeftCheck.addEventListener('change', () => {
+    saveSettings({ ...currentSettings, showPlayerTimeLeft: els.showPlayerTimeLeftCheck.checked });
   });
 
-  resetStatsBtn.addEventListener('click', () => {
-    if (resetStatsBtn.dataset.confirming !== 'true') {
-      resetStatsBtn.dataset.confirming = 'true';
-      resetStatsBtn.textContent = 'Confirm?';
+  els.showGenericFloatingBadgeCheck.addEventListener('change', () => {
+    saveSettings({
+      ...currentSettings,
+      showGenericFloatingBadge: els.showGenericFloatingBadgeCheck.checked,
+    });
+  });
+
+  els.resetStatsBtn.addEventListener('click', () => {
+    if (els.resetStatsBtn.dataset.confirming !== 'true') {
+      els.resetStatsBtn.dataset.confirming = 'true';
+      els.resetStatsBtn.textContent = 'Confirm?';
       resetConfirmTimer = window.setTimeout(() => {
         clearResetConfirmation();
       }, 4000);
@@ -489,17 +401,17 @@ function wireEventListeners(): void {
     clearResetConfirmation();
     void (async () => {
       try {
-        const res = (await chrome.runtime.sendMessage({ type: 'TJ_RESET_STATS' })) as
+        const res = (await getExt().runtime.sendMessage({ type: 'TJ_RESET_STATS' })) as
           { ok?: boolean; stats?: LifetimeStats } | undefined;
         lifetimeStats = res?.stats ?? createEmptyLifetimeStats();
       } catch {
         lifetimeStats = await resetLifetimeStats();
       }
-      renderStatsUi();
+      renderStats();
     })();
   });
 
-  for (const btn of channelModeButtons) {
+  for (const btn of els.channelModeButtons) {
     btn.addEventListener('click', () => {
       if (!activeChannel) return;
       const mode = btn.dataset.channelMode as ChannelControlMode;
@@ -509,14 +421,14 @@ function wireEventListeners(): void {
     });
   }
 
-  resumeAutoBtn.addEventListener('click', () => {
+  els.resumeAutoBtn.addEventListener('click', () => {
     if (activeTabId === null) return;
     void (async () => {
       try {
-        const msg: RuntimeMessage = { type: 'TJ_CLEAR_MANUAL_OVERRIDE' };
-        const res = (await chrome.tabs.sendMessage(activeTabId as number, msg)) as
-          { telemetry?: VideoTelemetry } | undefined;
-        if (res?.telemetry) renderTelemetryUi(res.telemetry);
+        const res = (await getExt().tabs.sendMessage(activeTabId as number, {
+          type: 'TJ_CLEAR_MANUAL_OVERRIDE',
+        } satisfies RuntimeMessage)) as { telemetry?: VideoTelemetry } | undefined;
+        if (res?.telemetry) applyTelemetry(res.telemetry);
       } catch {
         // Ignore if tab closed
       }
@@ -529,15 +441,16 @@ function wireEventListeners(): void {
     }
     settingsWriter.syncObserved(merged);
     currentSettings = merged;
-    renderSettingsUi();
+    renderSettings();
   });
 
   unsubscribeStats = onStatsChanged((next) => {
     lifetimeStats = next;
-    renderStatsUi();
+    renderStats();
   });
 
   window.addEventListener('pagehide', () => {
+    liveTools.dispose();
     void settingsWriter.flush();
     unsubscribeSettings?.();
     unsubscribeSettings = null;
@@ -557,10 +470,20 @@ function wireEventListeners(): void {
     }
   });
 
-  customizeShortcutsBtn.addEventListener('click', () => {
+  els.customizeShortcutsBtn.addEventListener('click', () => {
     void (async () => {
       try {
-        await chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+        await openShortcutSettings();
+      } catch {
+        // Ignore in preview/test environments
+      }
+    })();
+  });
+
+  els.openOptionsBtn.addEventListener('click', () => {
+    void (async () => {
+      try {
+        await openOptionsPage();
       } catch {
         // Ignore in preview/test environments
       }
@@ -568,16 +491,9 @@ function wireEventListeners(): void {
   });
 }
 
-function renderShortcutBadge(container: HTMLSpanElement, keys: string, label: string): void {
-  const kbd = document.createElement('kbd');
-  kbd.textContent = keys || 'Not set';
-  const text = document.createTextNode(` ${label}`);
-  container.replaceChildren(kbd, text);
-}
-
 async function syncCommandShortcuts(): Promise<void> {
   try {
-    const commands = await chrome.commands?.getAll?.();
+    const commands = await getExt().commands?.getAll?.();
     if (!Array.isArray(commands) || commands.length === 0) return;
 
     const toggleCmd = commands.find((c) => c.name === 'toggle-enabled');
@@ -585,16 +501,20 @@ async function syncCommandShortcuts(): Promise<void> {
     const decCmd = commands.find((c) => c.name === 'decrease-wpm');
 
     if (toggleCmd) {
-      renderShortcutBadge(shortcutToggleWrap, toggleCmd.shortcut ?? '', 'Toggle');
+      renderShortcutBadge(els.shortcutToggleWrap, toggleCmd.shortcut ?? '', 'Toggle');
     }
 
     const incKey = incCmd?.shortcut ?? '';
     const decKey = decCmd?.shortcut ?? '';
     const combinedWpm = incKey && decKey ? `${incKey} / ${decKey}` : incKey || decKey || '';
-    renderShortcutBadge(shortcutWpmWrap, combinedWpm, '±10 wpm');
+    renderShortcutBadge(els.shortcutWpmWrap, combinedWpm, '±10 wpm');
   } catch {
     // Keep fallback labels if commands API is unavailable
   }
+}
+
+async function syncHostPermissionBanner(): Promise<void> {
+  els.permissionBanner.hidden = await hasYouTubeHostPermission();
 }
 
 async function initPopup(): Promise<void> {
@@ -608,9 +528,10 @@ async function initPopup(): Promise<void> {
     lifetimeStats = createEmptyLifetimeStats();
   }
 
-  renderSettingsUi();
-  renderStatsUi();
+  renderSettings();
+  renderStats();
   wireEventListeners();
+  void syncHostPermissionBanner();
   void syncCommandShortcuts();
   await pollActiveTabTelemetry();
   telemetryIntervalId = window.setInterval(() => {

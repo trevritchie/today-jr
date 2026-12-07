@@ -1,12 +1,39 @@
 import { UiTheme } from '../core/types';
 
 /**
- * Returns the active `/watch?v=...` video ID, or `null` outside watch pages.
+ * Returns true when running on a YouTube `/embed/...` player page.
  */
-export function getWatchVideoId(): string | null {
-  if (window.location.pathname !== '/watch') return null;
-  const v = new URLSearchParams(window.location.search).get('v');
-  return v && v.trim() ? v.trim() : null;
+export function isYouTubeEmbedPage(pathname = window.location.pathname): boolean {
+  return pathname === '/embed' || pathname.startsWith('/embed/');
+}
+
+/**
+ * Extracts the video ID from `/embed/<videoId>`, returning `null` for playlist embeds (`videoseries`).
+ */
+export function getEmbedVideoId(pathname = window.location.pathname): string | null {
+  if (!isYouTubeEmbedPage(pathname)) return null;
+  const rest = pathname.slice('/embed/'.length);
+  if (!rest) return null;
+  const rawId = rest.split('/')[0]?.trim() ?? '';
+  if (!rawId || rawId.toLowerCase() === 'videoseries') return null;
+  return rawId;
+}
+
+/**
+ * Returns the active `/watch?v=...` or `/embed/<id>` video ID, or `null` elsewhere.
+ */
+export function getWatchVideoId(
+  pathname = window.location.pathname,
+  search = window.location.search,
+): string | null {
+  if (pathname === '/watch') {
+    const v = new URLSearchParams(search).get('v');
+    return v && v.trim() ? v.trim() : null;
+  }
+  if (isYouTubeEmbedPage(pathname)) {
+    return getEmbedVideoId(pathname);
+  }
+  return null;
 }
 
 /**
@@ -49,9 +76,23 @@ export function detectYouTubeTheme(): UiTheme {
  * Checks whether a target lives inside an editable field (search, comments, inputs).
  */
 export function isEditableEventTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
+  if (!target || typeof HTMLElement === 'undefined') {
+    return false;
+  }
+  let current: unknown = target;
+  while (
+    current instanceof HTMLElement &&
+    current.shadowRoot &&
+    current.shadowRoot.activeElement instanceof HTMLElement &&
+    current.shadowRoot.activeElement !== current
+  ) {
+    current = current.shadowRoot.activeElement;
+  }
+  if (!(current instanceof HTMLElement)) {
+    return false;
+  }
+  const tag = current.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-  if (target.isContentEditable) return true;
-  return Boolean(target.closest('[contenteditable="true"], #search-input, ytd-commentbox'));
+  if (current.isContentEditable) return true;
+  return Boolean(current.closest('[contenteditable="true"], #search-input, ytd-commentbox'));
 }

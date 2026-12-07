@@ -1,4 +1,10 @@
-import { clamp, OPTIMAL_LEARNING_WPM, SilenceMode } from './types';
+import {
+  clamp,
+  ControllerStatus,
+  OPTIMAL_LEARNING_WPM,
+  PaceResponsiveness,
+  SilenceMode,
+} from './types';
 
 export const SPEED_AXIS_MIN = 0.1;
 export const SPEED_AXIS_MAX = 4.0;
@@ -93,6 +99,36 @@ export function resolveDualThumbZIndices(
   return { minZ: '3', maxZ: '3' };
 }
 
+export function computeToolbarBadgeState(
+  showToolbarBadge: boolean,
+  enabled: boolean,
+  status: ControllerStatus,
+  appliedRate: number,
+): { text: string; active: boolean } {
+  if (!showToolbarBadge || !enabled || status === 'disabled' || status === 'idle') {
+    return { text: '', active: false };
+  }
+  if (
+    status === 'channel_ignored' ||
+    status === 'category_ignored' ||
+    status === 'music_bypass' ||
+    status === 'ad_bypass'
+  ) {
+    return { text: '1.0', active: false };
+  }
+  const text = appliedRate.toFixed(2).replace(/0$/, '');
+  if (status === 'slow_recap') {
+    return { text, active: false };
+  }
+  const active =
+    status === 'speaking' ||
+    status === 'short_pause' ||
+    status === 'silence_hold' ||
+    status === 'silence_boost' ||
+    status === 'pre_brake';
+  return { text, active };
+}
+
 /**
  * Returns plain-English user explanation for each silence behavior option.
  */
@@ -105,5 +141,20 @@ export function describeSilenceMode(mode: SilenceMode, boostSpeed: number): stri
     case 'natural':
     default:
       return 'Smoothly settles to 1.0× during pauses over 3 seconds.';
+  }
+}
+
+/**
+ * Returns plain-English user explanation for each Pace Responsiveness profile.
+ */
+export function describeResponsiveness(mode: PaceResponsiveness): string {
+  switch (mode) {
+    case 'steady':
+      return 'Fewer speed shifts with a wider stability buffer for calmer listening.';
+    case 'snappy':
+      return 'Tighter lock-on that adapts faster across quick speaker changes.';
+    case 'balanced':
+    default:
+      return 'Smooth, natural adaptation that tracks speakers without jarring jumps.';
   }
 }

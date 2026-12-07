@@ -1,7 +1,9 @@
 export type SilenceMode = 'natural' | 'hold' | 'boost';
+export type PaceResponsiveness = 'steady' | 'balanced' | 'snappy';
 export type UiTheme = 'dark' | 'light';
 export type ChannelControlMode = 'global' | 'custom' | 'off';
-export type TodayJrCommand = 'toggle-enabled' | 'increase-wpm' | 'decrease-wpm';
+export type CategoryRuleMode = 'global' | 'custom' | 'off';
+export type TodayJrCommand = 'toggle-enabled' | 'increase-wpm' | 'decrease-wpm' | 'slow-recap';
 
 export const SETTINGS_SCHEMA_VERSION = 2;
 
@@ -29,11 +31,36 @@ export type ControllerStatus =
   | 'pre_brake'
   | 'music_bypass'
   | 'ad_bypass'
+  | 'slow_recap'
   | 'manual_override'
   | 'channel_ignored'
+  | 'category_ignored'
   | 'no_captions'
   | 'disabled'
   | 'idle';
+
+export interface CategoryRule {
+  category: string;
+  mode: 'custom' | 'off';
+  targetWpm?: number;
+}
+
+export const YOUTUBE_CATEGORIES = [
+  'Education',
+  'Science & Technology',
+  'News & Politics',
+  'Howto & Style',
+  'People & Blogs',
+  'Comedy',
+  'Entertainment',
+  'Film & Animation',
+  'Gaming',
+  'Sports',
+  'Travel & Events',
+  'Autos & Vehicles',
+  'Pets & Animals',
+  'Nonprofits & Activism',
+] as const;
 
 export interface IgnoredChannel {
   id: string;
@@ -52,7 +79,15 @@ export interface TodayJrSettings {
   autoSkipMusic: boolean;
   showToolbarBadge: boolean;
   showPlayerTimeLeft: boolean;
+  showGenericFloatingBadge: boolean;
   fallbackSpeed: number;
+  responsiveness: PaceResponsiveness;
+  rewindOnResume: boolean;
+  recapBackSec: number;
+  recapSpeed: number;
+  discountFillers: boolean;
+  easeTechnicalDensity: boolean;
+  categoryRules: CategoryRule[];
   ignoredChannels: IgnoredChannel[];
   channelOverrides: ChannelOverride[];
 }
@@ -75,7 +110,15 @@ export const DEFAULT_SETTINGS: TodayJrSettings = {
   autoSkipMusic: true,
   showToolbarBadge: false,
   showPlayerTimeLeft: false,
+  showGenericFloatingBadge: false,
   fallbackSpeed: 1.0,
+  responsiveness: 'balanced',
+  rewindOnResume: false,
+  recapBackSec: 5,
+  recapSpeed: 1.0,
+  discountFillers: false,
+  easeTechnicalDensity: false,
+  categoryRules: [],
   ignoredChannels: [],
   channelOverrides: [],
 };
@@ -102,6 +145,8 @@ export interface TranscriptTimeline {
   averageWpm: number;
 }
 
+export type SmartPacingCue = 'dense' | 'filler' | null;
+
 export interface WpmSample {
   hasWords: boolean;
   effectiveWpm: number;
@@ -111,6 +156,7 @@ export interface WpmSample {
   timeSincePrevWordSec: number;
   timeToNextWordSec: number;
   inMusicSpan: boolean;
+  pacingCue?: SmartPacingCue;
 }
 
 export interface ControllerTickResult {
@@ -118,6 +164,7 @@ export interface ControllerTickResult {
   smoothedRate: number;
   status: ControllerStatus;
   speakerWpm: number | null;
+  pacingCue?: SmartPacingCue;
 }
 
 export interface DurationForecast {
@@ -147,6 +194,30 @@ export interface LifetimeStats {
   updatedAt: number;
 }
 
+export type TargetTimeClamp = 'fast' | 'slow' | null;
+
+export interface FitToTimeResult {
+  targetWpm: number;
+  desiredRemainingWallSec: number;
+  predictedRemainingWallSec: number;
+  clamped: TargetTimeClamp;
+  minSpeed: number;
+  maxSpeed: number;
+}
+
+export interface TranscriptSearchHit {
+  startSec: number;
+  timestampLabel: string;
+  before: string;
+  match: string;
+  after: string;
+}
+
+export interface TranscriptSearchResult {
+  totalMatches: number;
+  hits: TranscriptSearchHit[];
+}
+
 export interface VideoTelemetry {
   videoId: string | null;
   title: string;
@@ -163,6 +234,14 @@ export interface VideoTelemetry {
   hasCaptions: boolean;
   isPlaying: boolean;
   youtubeTheme?: UiTheme;
+  sourceKind?: 'youtube' | 'generic';
+  siteOrigin?: string;
+  category?: string;
+  activeCategoryRuleMode?: 'custom' | 'off';
+  videoTargetWpmOverride?: number | null;
+  fitClamped?: TargetTimeClamp;
+  recapSnippet?: string | null;
+  pacingCue?: SmartPacingCue;
 }
 
 export interface CaptionTrackInfo {
@@ -196,7 +275,14 @@ export type RuntimeMessage =
       deltaWatchedWallSec: number;
       isNewVideo: boolean;
     }
-  | { type: 'TJ_RESET_STATS' };
+  | { type: 'TJ_RESET_STATS' }
+  | { type: 'TJ_SYNC_SITE_SCRIPTS'; tabId?: number; originPattern?: string }
+  | { type: 'TJ_TEARDOWN_GENERIC' }
+  | { type: 'TJ_REVOKE_SITE'; originPattern: string }
+  | { type: 'TJ_FIT_TO_TIME'; targetRemainingSec: number }
+  | { type: 'TJ_CLEAR_FIT_TO_TIME' }
+  | { type: 'TJ_SEARCH_TRANSCRIPT'; query: string; maxResults?: number }
+  | { type: 'TJ_SEEK_VIDEO'; timeSec: number };
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -204,6 +290,41 @@ export function clamp(value: number, min: number, max: number): number {
 
 function isSilenceMode(value: unknown): value is SilenceMode {
   return value === 'natural' || value === 'hold' || value === 'boost';
+}
+
+const CANONICAL_CATEGORY_MAP = new Map<string, string>(
+  YOUTUBE_CATEGORIES.map((category) => [category.toLowerCase(), category]),
+);
+
+function isPaceResponsiveness(value: unknown): value is PaceResponsiveness {
+  return value === 'steady' || value === 'balanced' || value === 'snappy';
+}
+
+function sanitizeCategoryRules(raw: unknown, defaultWpm: number): CategoryRule[] {
+  if (!Array.isArray(raw)) return [];
+  const rulesByKey = new Map<string, CategoryRule>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rawCategory = (item as Partial<CategoryRule>).category;
+    if (typeof rawCategory !== 'string' || !rawCategory.trim()) continue;
+    const trimmed = rawCategory.trim();
+    const key = trimmed.toLowerCase();
+    const canonical = CANONICAL_CATEGORY_MAP.get(key) ?? trimmed;
+    const mode = (item as Partial<CategoryRule>).mode;
+    if (mode !== 'custom' && mode !== 'off') continue;
+
+    if (mode === 'off') {
+      rulesByKey.set(key, { category: canonical, mode: 'off' });
+    } else {
+      const rawWpm = (item as Partial<CategoryRule>).targetWpm;
+      const targetWpm = Math.round(
+        clamp(typeof rawWpm === 'number' && Number.isFinite(rawWpm) ? rawWpm : defaultWpm, 80, 450),
+      );
+      rulesByKey.set(key, { category: canonical, mode: 'custom', targetWpm });
+    }
+    if (rulesByKey.size >= 30 && !rulesByKey.has(key)) break;
+  }
+  return Array.from(rulesByKey.values());
 }
 
 function sanitizePaceSettings(
@@ -320,7 +441,43 @@ export function sanitizeSettings(partial?: Partial<TodayJrSettings> | null): Tod
       typeof input.showPlayerTimeLeft === 'boolean'
         ? input.showPlayerTimeLeft
         : DEFAULT_SETTINGS.showPlayerTimeLeft,
+    showGenericFloatingBadge:
+      typeof input.showGenericFloatingBadge === 'boolean'
+        ? input.showGenericFloatingBadge
+        : DEFAULT_SETTINGS.showGenericFloatingBadge,
     fallbackSpeed,
+    responsiveness: isPaceResponsiveness(input.responsiveness)
+      ? input.responsiveness
+      : DEFAULT_SETTINGS.responsiveness,
+    rewindOnResume:
+      typeof input.rewindOnResume === 'boolean'
+        ? input.rewindOnResume
+        : DEFAULT_SETTINGS.rewindOnResume,
+    recapBackSec: Math.round(
+      clamp(
+        typeof input.recapBackSec === 'number' && Number.isFinite(input.recapBackSec)
+          ? input.recapBackSec
+          : DEFAULT_SETTINGS.recapBackSec,
+        2,
+        15,
+      ),
+    ),
+    recapSpeed: clamp(
+      typeof input.recapSpeed === 'number' && Number.isFinite(input.recapSpeed)
+        ? Math.round(input.recapSpeed * 20) / 20
+        : DEFAULT_SETTINGS.recapSpeed,
+      0.5,
+      1.25,
+    ),
+    discountFillers:
+      typeof input.discountFillers === 'boolean'
+        ? input.discountFillers
+        : DEFAULT_SETTINGS.discountFillers,
+    easeTechnicalDensity:
+      typeof input.easeTechnicalDensity === 'boolean'
+        ? input.easeTechnicalDensity
+        : DEFAULT_SETTINGS.easeTechnicalDensity,
+    categoryRules: sanitizeCategoryRules(input.categoryRules, globalPace.targetWpm),
     ignoredChannels,
     channelOverrides: Array.from(overrideMap.values()),
   };

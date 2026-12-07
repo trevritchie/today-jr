@@ -1,4 +1,9 @@
-import { TranscriptTimeline, WpmSample } from './types';
+import {
+  computeWindowSmartAdjustment,
+  getContentDensityIndex,
+  SmartPacingOptions,
+} from './content-density';
+import { SmartPacingCue, TranscriptTimeline, WpmSample } from './types';
 
 export interface SamplerConfig {
   lookbackSec: number;
@@ -108,6 +113,7 @@ export function sampleWpmAt(
   timeline: TranscriptTimeline,
   currentTimeSec: number,
   config: SamplerConfig = DEFAULT_SAMPLER_CONFIG,
+  smartPacing?: SmartPacingOptions,
 ): WpmSample {
   const { words } = timeline;
   const inMusicSpan = isInsideMusicSpan(timeline, currentTimeSec);
@@ -122,6 +128,7 @@ export function sampleWpmAt(
       timeSincePrevWordSec: currentTimeSec,
       timeToNextWordSec: Number.POSITIVE_INFINITY,
       inMusicSpan,
+      pacingCue: null,
     };
   }
 
@@ -168,12 +175,14 @@ export function sampleWpmAt(
   const searchFrom = lowerBoundEndSec(timeline, winStart - 1.0);
 
   const windowWords: typeof words = [];
+  const windowIndices: number[] = [];
   for (let i = searchFrom; i < words.length; i += 1) {
     const w = words[i];
     if (w.startSec > winEnd + 1.0) break;
     const mid = (w.startSec + w.endSec) * 0.5;
     if (mid >= winStart && mid <= winEnd) {
       windowWords.push(w);
+      windowIndices.push(i);
     }
   }
 
@@ -187,12 +196,21 @@ export function sampleWpmAt(
       timeSincePrevWordSec,
       timeToNextWordSec,
       inMusicSpan,
+      pacingCue: null,
     };
   }
 
+  const useSmartPacing = Boolean(
+    smartPacing && (smartPacing.discountFillers || smartPacing.easeTechnicalDensity),
+  );
+  const densityIndex = useSmartPacing ? getContentDensityIndex(timeline) : null;
+
   // Partition window words into contiguous active speech runs separated by gaps > microPauseMaxSec
   let weightedEffWords = 0;
+  let weightedFillerEffWords = 0;
   let weightedRawWords = 0;
+  let weightedDensePoints = 0;
+  let denseTokenCount = 0;
   let weightedDurationSec = 0;
   let unweightedActiveSec = 0;
 
@@ -210,20 +228,58 @@ export function sampleWpmAt(
     unweightedActiveSec += runDur;
 
     let runEffWords = 0;
+    let runFillerEffWords = 0;
     let runRawWords = 0;
+    let runDensePoints = 0;
     for (let j = runStartIdx; j < i; j += 1) {
-      runEffWords += windowWords[j].effectiveWords;
+      const w = windowWords[j];
+      const origIdx = windowIndices[j];
+      runEffWords += w.effectiveWords;
       runRawWords += 1;
+
+      if (densityIndex) {
+        const fMult = densityIndex.fillerMultiplier[origIdx];
+        runFillerEffWords +=
+          smartPacing?.discountFillers && fMult < 1.0
+            ? Math.min(w.effectiveWords, 1.0) * fMult
+            : w.effectiveWords;
+        if (smartPacing?.easeTechnicalDensity) {
+          const dScore = densityIndex.densityScore[origIdx];
+          if (dScore > 0) {
+            runDensePoints += dScore;
+            denseTokenCount += 1;
+          }
+        }
+      } else {
+        runFillerEffWords += w.effectiveWords;
+      }
     }
 
     const runMid = (first.startSec + last.endSec) * 0.5;
     const weight = triangularKernelWeight(runMid, currentTimeSec, config);
 
     weightedEffWords += weight * runEffWords;
+    weightedFillerEffWords += weight * runFillerEffWords;
     weightedRawWords += weight * runRawWords;
+    weightedDensePoints += weight * runDensePoints;
     weightedDurationSec += weight * runDur;
 
     runStartIdx = i;
+  }
+
+  let adjustedWeightedEffWords = weightedEffWords;
+  let pacingCue: SmartPacingCue = null;
+  if (useSmartPacing && smartPacing) {
+    const adj = computeWindowSmartAdjustment({
+      weightedEffWords,
+      weightedFillerEffWords,
+      weightedRawWords,
+      weightedDensePoints,
+      denseTokenCount,
+      options: smartPacing,
+    });
+    adjustedWeightedEffWords = weightedEffWords * adj.multiplier;
+    pacingCue = adj.pacingCue;
   }
 
   // Bayesian shrinkage prior for very sparse utterances (< 2s active speech)
@@ -233,7 +289,7 @@ export function sampleWpmAt(
   const priorWords = (priorSec * config.priorWordsPerMin) / 60;
 
   const denomSec = Math.max(0.05, weightedDurationSec + priorSec);
-  const effectiveWpm = ((weightedEffWords + priorWords) / denomSec) * 60;
+  const effectiveWpm = ((adjustedWeightedEffWords + priorWords) / denomSec) * 60;
   const rawWpm = ((weightedRawWords + priorWords) / denomSec) * 60;
 
   return {
@@ -245,5 +301,6 @@ export function sampleWpmAt(
     timeSincePrevWordSec,
     timeToNextWordSec,
     inMusicSpan,
+    pacingCue,
   };
 }

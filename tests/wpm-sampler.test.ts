@@ -85,4 +85,42 @@ describe('sampleWpmAt', () => {
     const elapsedMs = performance.now() - start;
     expect(elapsedMs).toBeLessThan(50);
   });
+
+  it('adjusts effective WPM smoothly when opt-in filler discount or technical ease is enabled', () => {
+    const words = [
+      'Um',
+      'so',
+      'yeah',
+      'basically',
+      'SQL',
+      'MVCC',
+      '4.2ms',
+      'p99',
+      'useEffect',
+      'serialization',
+    ].map((text, idx) => ({
+      text,
+      effectiveWords: 1.0,
+      startSec: idx * 0.4,
+      endSec: (idx + 1) * 0.4,
+    }));
+    const timeline = makeTimeline(words);
+
+    const baseline = sampleWpmAt(timeline, 2.0);
+    expect(baseline.pacingCue).toBeNull();
+
+    const fillerOnly = sampleWpmAt(timeline, 2.0, undefined, {
+      discountFillers: true,
+      easeTechnicalDensity: false,
+    });
+    expect(fillerOnly.effectiveWpm).toBeLessThan(baseline.effectiveWpm);
+    expect(fillerOnly.pacingCue).toBe('filler');
+
+    const denseOnly = sampleWpmAt(timeline, 2.0, undefined, {
+      discountFillers: false,
+      easeTechnicalDensity: true,
+    });
+    expect(denseOnly.effectiveWpm).toBeGreaterThan(baseline.effectiveWpm);
+    expect(denseOnly.pacingCue).toBe('dense');
+  });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OPTIMAL_LEARNING_WPM } from '../src/core/types';
 import {
+  computeToolbarBadgeState,
   describeSilenceMode,
   isOptimalLearningWpm,
   PACE_PRESETS,
@@ -79,5 +80,16 @@ describe('optimal learning WPM helpers', () => {
       { wpm: 235, label: 'Brisk' },
       { wpm: 270, label: 'Rapid' },
     ]);
+  });
+
+  it('formats toolbar badge cleanly for slow_recap and category_ignored states', () => {
+    expect(computeToolbarBadgeState(true, true, 'slow_recap', 0.85)).toEqual({
+      text: '0.85',
+      active: false,
+    });
+    expect(computeToolbarBadgeState(true, true, 'category_ignored', 1.0)).toEqual({
+      text: '1.0',
+      active: false,
+    });
   });
 });

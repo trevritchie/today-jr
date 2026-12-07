@@ -2,16 +2,48 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
+import {
+  GECKO_ADDON_ID,
+  GECKO_MIN_VERSION,
+  getTargetConfig,
+  parseTargetArg,
+} from './build-config.mjs';
 import { generateAllIcons } from './generate-icons.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
-const DIST = resolve(ROOT, 'dist');
 const isDev = process.argv.includes('--dev');
+const target = parseTargetArg();
+
+function createTargetManifest(baseManifest, pkgVersion, buildTarget) {
+  const manifest = { ...baseManifest, version: pkgVersion };
+  if (buildTarget !== 'firefox') {
+    return manifest;
+  }
+
+  delete manifest.minimum_chrome_version;
+  manifest.background = {
+    scripts: ['background/service-worker.js'],
+  };
+  manifest.browser_specific_settings = {
+    gecko: {
+      id: GECKO_ADDON_ID,
+      strict_min_version: GECKO_MIN_VERSION,
+      data_collection_permissions: {
+        required: ['none'],
+      },
+    },
+  };
+  return manifest;
+}
 
 async function buildExtension() {
-  rmSync(DIST, { recursive: true, force: true });
-  mkdirSync(DIST, { recursive: true });
+  const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
+  const cfg = getTargetConfig(ROOT, pkg, target);
+  const outDir = cfg.outDir;
+
+  rmSync(outDir, { recursive: true, force: true });
+  mkdirSync(outDir, { recursive: true });
 
   // Generate PNG icons only if missing so tracked public/icons PNGs stay clean across builds
   const publicIconsDir = resolve(ROOT, 'public/icons');
@@ -19,44 +51,61 @@ async function buildExtension() {
   if (expectedIcons.some((name) => !existsSync(resolve(publicIconsDir, name)))) {
     generateAllIcons(publicIconsDir);
   }
-  cpSync(publicIconsDir, resolve(DIST, 'icons'), { recursive: true });
+  cpSync(publicIconsDir, resolve(outDir, 'icons'), { recursive: true });
 
-  // Inject package.json version into dist/manifest.json (single source of truth)
-  const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
-  const manifest = JSON.parse(readFileSync(resolve(ROOT, 'public/manifest.json'), 'utf8'));
-  manifest.version = pkg.version;
-  writeFileSync(resolve(DIST, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  // Inject package.json version and apply browser-specific MV3 manifest adjustments
+  const baseManifest = JSON.parse(readFileSync(resolve(ROOT, 'public/manifest.json'), 'utf8'));
+  const manifest = createTargetManifest(baseManifest, pkg.version, target);
+  writeFileSync(resolve(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
   // Copy popup and welcome static assets
-  mkdirSync(resolve(DIST, 'popup'), { recursive: true });
-  cpSync(resolve(ROOT, 'src/popup/popup.html'), resolve(DIST, 'popup/popup.html'));
-  cpSync(resolve(ROOT, 'src/popup/tokens.css'), resolve(DIST, 'popup/tokens.css'));
-  cpSync(resolve(ROOT, 'src/popup/popup.css'), resolve(DIST, 'popup/popup.css'));
+  mkdirSync(resolve(outDir, 'popup'), { recursive: true });
+  cpSync(resolve(ROOT, 'src/popup/popup.html'), resolve(outDir, 'popup/popup.html'));
+  cpSync(resolve(ROOT, 'src/popup/tokens.css'), resolve(outDir, 'popup/tokens.css'));
+  cpSync(resolve(ROOT, 'src/popup/popup.css'), resolve(outDir, 'popup/popup.css'));
+  cpSync(resolve(ROOT, 'src/popup/sliders.css'), resolve(outDir, 'popup/sliders.css'));
+  cpSync(resolve(ROOT, 'src/popup/tools.css'), resolve(outDir, 'popup/tools.css'));
 
-  mkdirSync(resolve(DIST, 'welcome'), { recursive: true });
-  cpSync(resolve(ROOT, 'src/welcome/welcome.html'), resolve(DIST, 'welcome/welcome.html'));
-  cpSync(resolve(ROOT, 'src/welcome/welcome.css'), resolve(DIST, 'welcome/welcome.css'));
+  mkdirSync(resolve(outDir, 'welcome'), { recursive: true });
+  cpSync(resolve(ROOT, 'src/welcome/welcome.html'), resolve(outDir, 'welcome/welcome.html'));
+  cpSync(resolve(ROOT, 'src/welcome/welcome.css'), resolve(outDir, 'welcome/welcome.css'));
+
+  mkdirSync(resolve(outDir, 'options'), { recursive: true });
+  cpSync(resolve(ROOT, 'src/options/options.html'), resolve(outDir, 'options/options.html'));
+  cpSync(resolve(ROOT, 'src/options/options.css'), resolve(outDir, 'options/options.css'));
 
   const entrypoints = [
     {
       in: resolve(ROOT, 'src/content/main-world.ts'),
-      out: resolve(DIST, 'content/main-world.js'),
+      out: resolve(outDir, 'content/main-world.js'),
     },
     {
       in: resolve(ROOT, 'src/content/isolated-world.ts'),
-      out: resolve(DIST, 'content/isolated-world.js'),
+      out: resolve(outDir, 'content/isolated-world.js'),
+    },
+    {
+      in: resolve(ROOT, 'src/content/generic-main-world.ts'),
+      out: resolve(outDir, 'content/generic-main-world.js'),
+    },
+    {
+      in: resolve(ROOT, 'src/content/generic-isolated-world.ts'),
+      out: resolve(outDir, 'content/generic-isolated-world.js'),
     },
     {
       in: resolve(ROOT, 'src/background/service-worker.ts'),
-      out: resolve(DIST, 'background/service-worker.js'),
+      out: resolve(outDir, 'background/service-worker.js'),
     },
     {
       in: resolve(ROOT, 'src/popup/popup.ts'),
-      out: resolve(DIST, 'popup/popup.js'),
+      out: resolve(outDir, 'popup/popup.js'),
     },
     {
       in: resolve(ROOT, 'src/welcome/welcome.ts'),
-      out: resolve(DIST, 'welcome/welcome.js'),
+      out: resolve(outDir, 'welcome/welcome.js'),
+    },
+    {
+      in: resolve(ROOT, 'src/options/options.ts'),
+      out: resolve(outDir, 'options/options.js'),
     },
   ];
 
@@ -68,7 +117,7 @@ async function buildExtension() {
         bundle: true,
         format: 'iife',
         platform: 'browser',
-        target: ['chrome111'],
+        target: cfg.esbuildTarget,
         sourcemap: false,
         minify: false,
         legalComments: 'none',
@@ -79,7 +128,9 @@ async function buildExtension() {
     ),
   );
 
-  console.log(`Built Today Jr! MV3 extension into dist/${isDev ? ' (dev)' : ''}`);
+  console.log(
+    `Built Today Jr! MV3 extension (${target}) into ${cfg.outDirName}/${isDev ? ' (dev)' : ''}`,
+  );
 }
 
 buildExtension().catch((err) => {

@@ -20,9 +20,11 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /**
- * Sends a correlated message to `main-world.ts` and awaits the matching reply or timeout/abort.
+ * Sends a correlated message across isolated/main worlds and awaits the matching reply or timeout/abort.
  */
-export function postToMainAndWait<T>(
+export function postCrossWorldRequest<T>(
+  mainSource: string,
+  isolatedSource: string,
   requestType: string,
   responseType: string,
   payload: Record<string, unknown>,
@@ -52,7 +54,7 @@ export function postToMainAndWait<T>(
       const data = event.data as { source?: string; type?: string; requestId?: string } | undefined;
       if (
         !data ||
-        data.source !== MAIN_SOURCE ||
+        data.source !== mainSource ||
         data.type !== responseType ||
         data.requestId !== requestId
       ) {
@@ -65,7 +67,7 @@ export function postToMainAndWait<T>(
     window.addEventListener('message', onMsg);
     window.postMessage(
       {
-        source: ISOLATED_SOURCE,
+        source: isolatedSource,
         type: requestType,
         requestId,
         ...payload,
@@ -76,10 +78,31 @@ export function postToMainAndWait<T>(
 }
 
 /**
+ * Sends a correlated message to `main-world.ts` and awaits the matching reply or timeout/abort.
+ */
+export function postToMainAndWait<T>(
+  requestType: string,
+  responseType: string,
+  payload: Record<string, unknown>,
+  timeoutMs = 2500,
+  signal?: AbortSignal,
+): Promise<T | null> {
+  return postCrossWorldRequest<T>(
+    MAIN_SOURCE,
+    ISOLATED_SOURCE,
+    requestType,
+    responseType,
+    payload,
+    timeoutMs,
+    signal,
+  );
+}
+
+/**
  * Polls main-world player metadata until the expected watch video ID is ready.
  */
 export async function queryMetaWithRetries(
-  videoId: string,
+  videoId: string | null,
   signal?: AbortSignal,
 ): Promise<{
   meta: MainWorldVideoMeta | null;
@@ -94,7 +117,7 @@ export async function queryMetaWithRetries(
       capturedPayload: unknown | null;
     }>('QUERY_VIDEO_META', 'VIDEO_META_RESULT', { expectedVideoId: videoId }, 600, signal);
 
-    if (res?.meta && res.meta.videoId === videoId) {
+    if (res?.meta && res.meta.videoId && (!videoId || res.meta.videoId === videoId)) {
       return res;
     }
     await sleep(200, signal);
@@ -102,8 +125,19 @@ export async function queryMetaWithRetries(
   return { meta: null, capturedPayload: null };
 }
 
-export function toJson3Url(rawUrl: string): string {
-  const url = new URL(rawUrl, 'https://www.youtube.com');
+function getDefaultTimedTextOrigin(): string {
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.location?.origin === 'string' &&
+    window.location.origin.startsWith('http')
+  ) {
+    return window.location.origin;
+  }
+  return 'https://www.youtube.com';
+}
+
+export function toJson3Url(rawUrl: string, baseOrigin = getDefaultTimedTextOrigin()): string {
+  const url = new URL(rawUrl, baseOrigin);
   url.searchParams.set('fmt', 'json3');
   return url.toString();
 }
@@ -139,15 +173,36 @@ export async function fetchJson3Payload(
   url: string,
   signal?: AbortSignal,
 ): Promise<unknown | null> {
-  try {
-    const res = await fetch(toJson3Url(url), { credentials: 'include', signal });
-    if (!res.ok) return null;
-    const text = await res.text();
-    if (!text || !text.trim().startsWith('{')) return null;
-    return JSON.parse(text);
-  } catch {
-    return null;
+  const primaryUrl = toJson3Url(url);
+  const candidates = [primaryUrl];
+
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin === 'https://www.youtube-nocookie.com'
+  ) {
+    try {
+      const parsed = new URL(primaryUrl);
+      if (parsed.origin === 'https://www.youtube.com') {
+        candidates.push(`https://www.youtube-nocookie.com${parsed.pathname}${parsed.search}`);
+      }
+    } catch {
+      // Ignore URL parse error
+    }
   }
+
+  for (const candidate of candidates) {
+    if (signal?.aborted) return null;
+    try {
+      const res = await fetch(candidate, { credentials: 'include', signal });
+      if (!res.ok) continue;
+      const text = await res.text();
+      if (!text || !text.trim().startsWith('{')) continue;
+      return JSON.parse(text);
+    } catch {
+      // Retry alternate YouTube origin when nocookie embed hits cross-origin rejection
+    }
+  }
+  return null;
 }
 
 /**

@@ -46,10 +46,13 @@ jobs:
       - name: Run real-extension E2E & accessibility suite
         run: npm run test:e2e
 
-      - name: Package release ZIP
-        run: npm run package
+      - name: Validate Firefox build with Mozilla addons-linter
+        run: npm run lint:firefox
 
-      - name: Upload release ZIP artifact
+      - name: Package Chrome, Firefox, and AMO source ZIPs
+        run: npm run package:all
+
+      - name: Upload release ZIP artifacts
         uses: actions/upload-artifact@v4
         with:
           name: release-zip
@@ -89,4 +92,4 @@ jobs:
             }
             fs.writeFileSync("release-notes.md", notes + "\n");
           '
-          gh release create "$TAG_NAME" "today-jr-${TAG_NAME}.zip" --title "Today Jr! $TAG_NAME" --notes-file release-notes.md
+          gh release create "$TAG_NAME" "today-jr-${TAG_NAME}.zip" "today-jr-${TAG_NAME}-firefox.zip" "today-jr-${TAG_NAME}-source.zip" --title "Today Jr! $TAG_NAME" --notes-file release-notes.md

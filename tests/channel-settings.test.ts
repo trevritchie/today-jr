@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   describeChannelMode,
+  findCategoryRule,
   getChannelMode,
+  removeCategoryRule,
   resolveEffectiveSettings,
+  setCategoryRule,
   setChannelControlMode,
   updateScopedPaceSettings,
 } from '../src/core/channel-settings';
@@ -113,5 +116,53 @@ describe('channel-settings', () => {
     expect(describeChannelMode('global', 'MKBHD')).toContain('global settings');
     expect(describeChannelMode('custom', 'MKBHD')).toContain('apply only to MKBHD');
     expect(describeChannelMode('off', 'MKBHD')).toContain('turned off for MKBHD');
+  });
+
+  it('resolves category rules behind explicit channel rules and sanitizes case-insensitively', () => {
+    let settings = setCategoryRule(DEFAULT_SETTINGS, 'education', 'custom', 220);
+    settings = setCategoryRule(settings, 'Comedy', 'off');
+
+    expect(findCategoryRule(settings, 'Education')).toEqual({
+      category: 'Education',
+      mode: 'custom',
+      targetWpm: 220,
+    });
+    expect(findCategoryRule(settings, 'comedy')).toEqual({
+      category: 'Comedy',
+      mode: 'off',
+    });
+
+    // Global channel inherits matching custom category WPM
+    expect(resolveEffectiveSettings(settings, 'UC_GENERIC_EDU', 'Education').targetWpm).toBe(220);
+
+    // Explicit channel override beats category rule
+    const withChannelOverride = updateScopedPaceSettings(
+      setChannelControlMode(settings, 'UC_SLOW_PROF', 'Slow Prof', 'custom'),
+      'UC_SLOW_PROF',
+      { targetWpm: 165 },
+    );
+    expect(
+      resolveEffectiveSettings(withChannelOverride, 'UC_SLOW_PROF', 'Education').targetWpm,
+    ).toBe(165);
+
+    // Removing a rule reverts to global
+    const removed = removeCategoryRule(settings, 'Education');
+    expect(findCategoryRule(removed, 'Education')).toBeNull();
+    expect(resolveEffectiveSettings(removed, 'UC_GENERIC_EDU', 'Education').targetWpm).toBe(190);
+
+    // Sanitizes recap bounds & deduplicates case-insensitively
+    const clamped = sanitizeSettings({
+      recapBackSec: 99,
+      recapSpeed: 0.2,
+      categoryRules: [
+        { category: 'education', mode: 'custom', targetWpm: 999 },
+        { category: 'Education', mode: 'custom', targetWpm: 205 },
+      ],
+    });
+    expect(clamped.recapBackSec).toBe(15);
+    expect(clamped.recapSpeed).toBe(0.5);
+    expect(clamped.categoryRules).toEqual([
+      { category: 'Education', mode: 'custom', targetWpm: 205 },
+    ]);
   });
 });

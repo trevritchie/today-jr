@@ -1,3 +1,4 @@
+import { enforceChannelRuleCap, MAX_CHANNEL_RULES } from '../core/channel-settings';
 import {
   ChannelOverride,
   IgnoredChannel,
@@ -5,11 +6,12 @@ import {
   SETTINGS_SCHEMA_VERSION,
   TodayJrSettings,
 } from '../core/types';
+import { getExt } from './browser-api';
 import { debug } from './log';
 
 export const SYNC_KEY = 'todayJrSettings';
 export const LOCAL_RULES_KEY = 'todayJrChannelRules';
-export const MAX_CHANNEL_RULES = 1000;
+export { enforceChannelRuleCap, MAX_CHANNEL_RULES };
 
 export interface LocalChannelRules {
   schemaVersion: number;
@@ -37,58 +39,6 @@ function isTransientQuotaError(err: unknown): boolean {
 }
 
 /**
- * Enforces an LRU cap on combined channel rules so local storage never grows unbounded.
- */
-export function enforceChannelRuleCap(
-  overrides: ChannelOverride[],
-  ignored: IgnoredChannel[],
-  maxRules = MAX_CHANNEL_RULES,
-): { channelOverrides: ChannelOverride[]; ignoredChannels: IgnoredChannel[] } {
-  const total = overrides.length + ignored.length;
-  if (total <= maxRules) {
-    return { channelOverrides: overrides, ignoredChannels: ignored };
-  }
-
-  type TaggedRule =
-    | { kind: 'override'; ts: number; order: number; item: ChannelOverride }
-    | { kind: 'ignored'; ts: number; order: number; item: IgnoredChannel };
-
-  const combined: TaggedRule[] = [
-    ...overrides.map((item, idx) => ({
-      kind: 'override' as const,
-      ts: item.updatedAt ?? 0,
-      order: idx,
-      item,
-    })),
-    ...ignored.map((item, idx) => ({
-      kind: 'ignored' as const,
-      ts: item.updatedAt ?? 0,
-      order: overrides.length + idx,
-      item,
-    })),
-  ];
-
-  // Keep the most recently updated rules (ties favor later entries)
-  combined.sort((a, b) => (b.ts !== a.ts ? b.ts - a.ts : b.order - a.order));
-  const kept = combined.slice(0, Math.max(0, maxRules));
-
-  const nextOverrides: ChannelOverride[] = [];
-  const nextIgnored: IgnoredChannel[] = [];
-  for (const entry of kept) {
-    if (entry.kind === 'override') {
-      nextOverrides.push(entry.item);
-    } else {
-      nextIgnored.push(entry.item);
-    }
-  }
-
-  return {
-    channelOverrides: nextOverrides,
-    ignoredChannels: nextIgnored,
-  };
-}
-
-/**
  * Splits full settings into a tiny sync payload (~400B) and a local channel-rules payload.
  */
 export function splitForStorage(settings: TodayJrSettings): {
@@ -113,22 +63,23 @@ export function splitForStorage(settings: TodayJrSettings): {
 }
 
 /**
- * Loads and merges global settings (`chrome.storage.sync`) and per-channel rules (`chrome.storage.local`).
+ * Loads and merges global settings (`storage.sync`) and per-channel rules (`storage.local`).
  * Also transparently reads legacy v1 channel arrays from `sync` if migration hasn't run yet.
  */
 export async function loadSettings(): Promise<TodayJrSettings> {
+  const storage = getExt().storage;
   let syncRaw: Partial<TodayJrSettings> | undefined;
   let localRaw: Partial<LocalChannelRules> | undefined;
 
   try {
-    const syncObj = await chrome.storage.sync.get(SYNC_KEY);
+    const syncObj = await storage.sync.get(SYNC_KEY);
     syncRaw = syncObj[SYNC_KEY] as Partial<TodayJrSettings> | undefined;
   } catch (err) {
     debug('Failed to read sync storage:', err);
   }
 
   try {
-    const localObj = await chrome.storage.local.get(LOCAL_RULES_KEY);
+    const localObj = await storage.local.get(LOCAL_RULES_KEY);
     localRaw = localObj[LOCAL_RULES_KEY] as Partial<LocalChannelRules> | undefined;
   } catch (err) {
     debug('Failed to read local storage:', err);
@@ -152,12 +103,13 @@ export async function loadSettings(): Promise<TodayJrSettings> {
 }
 
 /**
- * Migrates v1 settings (where channel rules lived in `chrome.storage.sync`) to v2 (`chrome.storage.local`).
+ * Migrates v1 settings (where channel rules lived in `storage.sync`) to v2 (`storage.local`).
  * Safe and idempotent to call on every install/update without clobbering un-synced profiles.
  */
 export async function migrateIfNeeded(): Promise<void> {
   try {
-    const syncObj = await chrome.storage.sync.get(SYNC_KEY);
+    const storage = getExt().storage;
+    const syncObj = await storage.sync.get(SYNC_KEY);
     const syncRaw = syncObj[SYNC_KEY] as Partial<TodayJrSettings> | undefined;
     if (!syncRaw) {
       // Do not write defaults when sync is empty, avoiding clobbering initial cross-device pull
@@ -173,7 +125,7 @@ export async function migrateIfNeeded(): Promise<void> {
       return;
     }
 
-    const localObj = await chrome.storage.local.get(LOCAL_RULES_KEY);
+    const localObj = await storage.local.get(LOCAL_RULES_KEY);
     const localRaw = localObj[LOCAL_RULES_KEY] as Partial<LocalChannelRules> | undefined;
 
     const merged = sanitizeSettings({
@@ -190,8 +142,8 @@ export async function migrateIfNeeded(): Promise<void> {
     });
 
     const { syncPayload, localPayload } = splitForStorage(merged);
-    await chrome.storage.local.set({ [LOCAL_RULES_KEY]: localPayload });
-    await chrome.storage.sync.set({ [SYNC_KEY]: syncPayload });
+    await storage.local.set({ [LOCAL_RULES_KEY]: localPayload });
+    await storage.sync.set({ [SYNC_KEY]: syncPayload });
     debug('Migrated settings to schema v2');
   } catch (err) {
     debug('Settings migration skipped:', err);
@@ -237,7 +189,7 @@ export function createSettingsWriter(options: SettingsWriterOptions = {}): Setti
     payload: SyncSettingsPayload | LocalChannelRules,
   ): Promise<WriteResult> {
     try {
-      await chrome.storage[area].set({ [key]: payload });
+      await getExt().storage[area].set({ [key]: payload });
       return 'ok';
     } catch (err) {
       if (isTransientQuotaError(err)) {
@@ -401,11 +353,12 @@ export function onSettingsChanged(callback: (settings: TodayJrSettings) => void)
     })();
   };
 
-  chrome.storage.onChanged.addListener(listener);
+  const storage = getExt().storage;
+  storage.onChanged.addListener(listener);
   return () => {
     active = false;
     try {
-      chrome.storage.onChanged.removeListener(listener);
+      storage.onChanged.removeListener(listener);
     } catch {
       // Context invalidated
     }

@@ -186,6 +186,142 @@ test('loads unpacked MV3 extension, adapts speed, preserves SPA pill dismissal, 
       )
       .toContain('Ends');
 
+    // Trigger Slow-Mo Recap inside the popover, verify rewind + 1.0x state + Recap Caption Peek, then resume past returnAtSec
+    await watchPage.evaluate(() => {
+      const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+      if (v) v.currentTime = 7.0;
+      const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+      (sr?.querySelector('.tj-recap-btn') as HTMLElement | null)?.click();
+    });
+    await expect
+      .poll(async () =>
+        watchPage.evaluate(() => {
+          const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+          const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+          const peekEl = sr?.querySelector('.tj-recap-peek') as HTMLElement | null;
+          return {
+            state: sr?.querySelector('.tj-pill')?.getAttribute('data-state') ?? '',
+            rate: v ? v.playbackRate : 0,
+            time: v ? v.currentTime : 99,
+            peekVisible: Boolean(peekEl && !peekEl.hidden),
+            peekText: peekEl?.textContent ?? '',
+          };
+        }),
+      )
+      .toMatchObject({ state: 'manual', rate: 1, peekVisible: true });
+    const recapSnapshot = await watchPage.evaluate(() => {
+      const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+      const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+      return {
+        time: v ? v.currentTime : 99,
+        peekText: sr?.querySelector('.tj-recap-peek-quote')?.textContent ?? '',
+      };
+    });
+    expect(recapSnapshot.time).toBeLessThan(4.5);
+    expect(recapSnapshot.peekText).toContain('speaker talks slowly');
+
+    await watchPage.evaluate(() => {
+      const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+      if (v) v.currentTime = 8.2;
+    });
+    await expect
+      .poll(
+        async () =>
+          watchPage.evaluate(() => {
+            const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+            const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+            const peekEl = sr?.querySelector('.tj-recap-peek') as HTMLElement | null;
+            return {
+              rate: v ? v.playbackRate : 1.0,
+              peekHidden: peekEl ? peekEl.hidden : true,
+            };
+          }),
+        { timeout: 5000 },
+      )
+      .toMatchObject({ peekHidden: true });
+    const resumedRate = await watchPage.evaluate(() => {
+      const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+      return v ? v.playbackRate : 1.0;
+    });
+    expect(resumedRate).toBeGreaterThan(1.15);
+
+    // Search transcript in popover for "demonstration" -> verify match & timestamp -> jump
+    await watchPage.evaluate(() => {
+      const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+      (sr?.querySelector('.tj-search-toggle-btn') as HTMLElement | null)?.click();
+      const input = sr?.querySelector(
+        '.tj-search-panel input[type="search"]',
+      ) as HTMLInputElement | null;
+      if (input) {
+        input.value = 'demonstration';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    await expect
+      .poll(() =>
+        watchPage.evaluate(() => {
+          const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+          return {
+            count: sr?.querySelector('.tj-search-count')?.textContent?.trim() ?? '',
+            time: sr?.querySelector('.tj-hit-time')?.textContent?.trim() ?? '',
+            mark: sr?.querySelector('.tj-hit-mark')?.textContent?.trim() ?? '',
+          };
+        }),
+      )
+      .toEqual({ count: '1', time: '0:10', mark: 'demonstration' });
+
+    await watchPage.evaluate(() => {
+      const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+      (sr?.querySelector('.tj-search-hit') as HTMLElement | null)?.click();
+    });
+    await expect
+      .poll(() =>
+        watchPage.evaluate(() => {
+          const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+          return v ? v.currentTime : 0;
+        }),
+      )
+      .toBeGreaterThanOrEqual(10.3);
+
+    // Fit-to-Time inside popover sets temporary per-video WPM without mutating saved WPM, then clears cleanly
+    await watchPage.evaluate(() => {
+      const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+      if (v) v.currentTime = 1.0;
+      const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+      (sr?.querySelector('.tj-fit-toggle-btn') as HTMLElement | null)?.click();
+      const input = sr?.querySelector('.tj-fit-panel .tj-text-input') as HTMLInputElement | null;
+      const btn = sr?.querySelector('.tj-fit-panel .tj-apply-btn') as HTMLElement | null;
+      if (input) input.value = '6s';
+      btn?.click();
+    });
+    await expect
+      .poll(() =>
+        watchPage.evaluate(() => {
+          const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+          const chip = sr?.querySelector('.tj-fit-active-chip') as HTMLElement | null;
+          return chip && !chip.hidden ? (chip.textContent ?? '') : '';
+        }),
+      )
+      .toContain('Fit ·');
+
+    await watchPage.evaluate(() => {
+      const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+      (sr?.querySelector('.tj-fit-active-chip') as HTMLElement | null)?.click();
+    });
+    await expect
+      .poll(() =>
+        watchPage.evaluate(() => {
+          const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+          return sr?.querySelector('.tj-wpm')?.textContent?.trim() ?? '';
+        }),
+      )
+      .toBe('195 wpm');
+
+    await watchPage.evaluate(() => {
+      const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+      if (v) v.currentTime = 1.0;
+    });
+
     await watchPage.keyboard.press('Escape');
     await expect
       .poll(() =>
@@ -216,9 +352,10 @@ test('loads unpacked MV3 extension, adapts speed, preserves SPA pill dismissal, 
     expect(commandShortcuts['toggle-enabled']).toBe('Alt+Shift+J');
     expect(commandShortcuts['increase-wpm']).toMatch(/^Alt\+Shift\+Up/);
     expect(commandShortcuts['decrease-wpm']).toMatch(/^Alt\+Shift\+Down/);
+    expect(commandShortcuts['slow-recap']).toMatch(/^Alt\+Shift\+Left/);
 
     // Ensure at least ~1.2s of saved time has accumulated while playing, then pause to flush
-    await watchPage.waitForTimeout(2200);
+    await watchPage.waitForTimeout(3000);
     await watchPage.evaluate(() => {
       const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
       v?.pause();

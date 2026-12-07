@@ -1,8 +1,11 @@
+import { SmartPacingOptions } from './content-density';
 import {
   clamp,
   ControllerStatus,
   ControllerTickResult,
   DEFAULT_SETTINGS,
+  PaceResponsiveness,
+  SmartPacingCue,
   TodayJrSettings,
   TranscriptTimeline,
 } from './types';
@@ -13,15 +16,23 @@ const SHORT_PAUSE_MAX_SEC = 3.0;
 const TRAILING_WORD_COMFORT_SEC = 0.35;
 const PRE_BRAKE_LEAD_SEC = 0.55;
 const STEP_SIZE = 0.05;
-const HYSTERESIS_HALF_BAND = 0.04;
 
-const SLEW_SPEECH_PER_SEC = 0.2;
-const SLEW_SILENCE_PER_SEC = 0.4;
-const SLEW_PRE_BRAKE_PER_SEC = 1.25;
+const RESPONSIVENESS_PROFILES: Record<
+  PaceResponsiveness,
+  { slewSpeech: number; slewSilence: number; slewPreBrake: number; hysteresis: number }
+> = {
+  steady: { slewSpeech: 0.12, slewSilence: 0.25, slewPreBrake: 1.0, hysteresis: 0.07 },
+  balanced: { slewSpeech: 0.2, slewSilence: 0.4, slewPreBrake: 1.25, hysteresis: 0.04 },
+  snappy: { slewSpeech: 0.35, slewSilence: 0.65, slewPreBrake: 1.6, hysteresis: 0.025 },
+};
 
-function quantizeRateWithHysteresis(target: number, currentQuantized: number): number {
+function quantizeRateWithHysteresis(
+  target: number,
+  currentQuantized: number,
+  hysteresis: number,
+): number {
   const clampedTarget = clamp(target, 0.1, 4.0);
-  if (Math.abs(clampedTarget - currentQuantized) < HYSTERESIS_HALF_BAND) {
+  if (Math.abs(clampedTarget - currentQuantized) < hysteresis) {
     return currentQuantized;
   }
   const snapped = Math.round(clampedTarget / STEP_SIZE) * STEP_SIZE;
@@ -84,10 +95,12 @@ export class SpeedController {
       smoothedRate: this.smoothedRate,
       status: desired.status,
       speakerWpm: desired.speakerWpm,
+      pacingCue: desired.pacingCue ?? null,
     };
   }
 
   public tick(currentTimeSec: number, dtWallSec: number): ControllerTickResult {
+    const profile = this.getResponsivenessProfile();
     const desired = this.computeDesiredTarget(currentTimeSec);
 
     if (!this.settings.enabled) {
@@ -98,6 +111,7 @@ export class SpeedController {
         smoothedRate: 1.0,
         status: 'disabled',
         speakerWpm: desired.speakerWpm,
+        pacingCue: null,
       };
     }
 
@@ -107,13 +121,31 @@ export class SpeedController {
       desired.slewRatePerSec,
       dtWallSec,
     );
-    this.appliedRate = quantizeRateWithHysteresis(this.smoothedRate, this.appliedRate);
+    this.appliedRate = quantizeRateWithHysteresis(
+      this.smoothedRate,
+      this.appliedRate,
+      profile.hysteresis,
+    );
 
     return {
       appliedRate: this.appliedRate,
       smoothedRate: this.smoothedRate,
       status: desired.status,
       speakerWpm: desired.speakerWpm,
+      pacingCue: desired.pacingCue ?? null,
+    };
+  }
+
+  private getResponsivenessProfile() {
+    return (
+      RESPONSIVENESS_PROFILES[this.settings.responsiveness] ?? RESPONSIVENESS_PROFILES.balanced
+    );
+  }
+
+  private getSmartPacingOptions(): SmartPacingOptions {
+    return {
+      discountFillers: this.settings.discountFillers,
+      easeTechnicalDensity: this.settings.easeTechnicalDensity,
     };
   }
 
@@ -128,11 +160,14 @@ export class SpeedController {
     slewRatePerSec: number;
     status: ControllerStatus;
     speakerWpm: number | null;
+    pacingCue?: SmartPacingCue;
   } {
+    const profile = this.getResponsivenessProfile();
+
     if (!this.settings.enabled) {
       return {
         targetRate: 1.0,
-        slewRatePerSec: SLEW_SILENCE_PER_SEC,
+        slewRatePerSec: profile.slewSilence,
         status: 'disabled',
         speakerWpm: null,
       };
@@ -142,18 +177,19 @@ export class SpeedController {
       const fb = clamp(this.settings.fallbackSpeed, 0.1, 4.0);
       return {
         targetRate: fb,
-        slewRatePerSec: SLEW_SILENCE_PER_SEC,
+        slewRatePerSec: profile.slewSilence,
         status: 'no_captions',
         speakerWpm: null,
       };
     }
 
-    const sample = sampleWpmAt(this.timeline, currentTimeSec);
+    const smartPacing = this.getSmartPacingOptions();
+    const sample = sampleWpmAt(this.timeline, currentTimeSec, undefined, smartPacing);
 
     if (sample.inMusicSpan && this.settings.autoSkipMusic) {
       return {
         targetRate: 1.0,
-        slewRatePerSec: SLEW_SILENCE_PER_SEC,
+        slewRatePerSec: profile.slewSilence,
         status: 'music_bypass',
         speakerWpm: sample.hasWords ? Math.round(sample.effectiveWpm) : null,
       };
@@ -172,9 +208,10 @@ export class SpeedController {
       this.lastSpeechTargetRate = rate;
       return {
         targetRate: rate,
-        slewRatePerSec: SLEW_SPEECH_PER_SEC,
+        slewRatePerSec: profile.slewSpeech,
         status: 'speaking',
         speakerWpm: Math.round(sample.effectiveWpm),
+        pacingCue: sample.pacingCue ?? null,
       };
     }
 
@@ -182,7 +219,7 @@ export class SpeedController {
     if (!isIntroSilence && sample.gapDurationSec < SHORT_PAUSE_MAX_SEC) {
       return {
         targetRate: this.lastSpeechTargetRate,
-        slewRatePerSec: SLEW_SPEECH_PER_SEC,
+        slewRatePerSec: profile.slewSpeech,
         status: 'short_pause',
         speakerWpm: sample.hasWords ? Math.round(sample.effectiveWpm) : null,
       };
@@ -197,6 +234,8 @@ export class SpeedController {
       const upcomingSample = sampleWpmAt(
         this.timeline,
         currentTimeSec + sample.timeToNextWordSec + 0.5,
+        undefined,
+        smartPacing,
       );
       const upcomingRate = upcomingSample.hasWords
         ? this.computeSpeechRateFromWpm(upcomingSample.effectiveWpm)
@@ -210,7 +249,7 @@ export class SpeedController {
 
       return {
         targetRate: upcomingRate,
-        slewRatePerSec: Math.max(SLEW_PRE_BRAKE_PER_SEC, neededSlew),
+        slewRatePerSec: Math.max(profile.slewPreBrake, neededSlew),
         status: 'pre_brake',
         speakerWpm: upcomingSample.hasWords ? Math.round(upcomingSample.effectiveWpm) : null,
       };
@@ -225,7 +264,7 @@ export class SpeedController {
       );
       return {
         targetRate: boostRate,
-        slewRatePerSec: SLEW_SILENCE_PER_SEC,
+        slewRatePerSec: profile.slewSilence,
         status: 'silence_boost',
         speakerWpm: null,
       };
@@ -234,7 +273,7 @@ export class SpeedController {
     if (this.settings.silenceMode === 'hold') {
       return {
         targetRate: this.lastSpeechTargetRate,
-        slewRatePerSec: SLEW_SPEECH_PER_SEC,
+        slewRatePerSec: profile.slewSpeech,
         status: 'silence_hold',
         speakerWpm: null,
       };
@@ -242,7 +281,7 @@ export class SpeedController {
 
     return {
       targetRate: 1.0,
-      slewRatePerSec: SLEW_SILENCE_PER_SEC,
+      slewRatePerSec: profile.slewSilence,
       status: 'silence_natural',
       speakerWpm: null,
     };
