@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlaybackBypassState, PlaybackSession } from '../src/content/playback-session';
 import { PillState } from '../src/content/player-pill';
-import { handleSessionActionMessage } from '../src/content/session-actions';
+import { handleSessionActionMessage } from '../src/content/session-runtime-router';
+import { setCategoryRule } from '../src/core/channel-settings';
 import { parseJson3Transcript } from '../src/core/transcript-parser';
 import { DEFAULT_SETTINGS, SETTINGS_SCHEMA_VERSION, TodayJrSettings } from '../src/core/types';
 
@@ -12,6 +13,7 @@ class FakeVideoElement extends EventTarget {
   public duration = 120;
   public paused = false;
   public ended = false;
+  public readyState = 4;
 }
 
 describe('PlaybackSession controller runtime', () => {
@@ -540,12 +542,18 @@ describe('PlaybackSession controller runtime', () => {
     expect(session.getVideoTargetWpmOverride()).toBeNull();
 
     // Enabling easeTechnicalDensity surfaces pacingCue in telemetry on dense transcripts
-    syncData.todayJrSettings = {
+    const nextSettings: TodayJrSettings = {
       ...DEFAULT_SETTINGS,
       targetWpm: 190,
       easeTechnicalDensity: true,
     };
-    await session.init();
+    syncData.todayJrSettings = nextSettings;
+    for (const listener of storageListeners) {
+      listener({ todayJrSettings: { newValue: nextSettings } }, 'sync');
+    }
+    await vi.waitFor(() => {
+      expect(session.getEffectiveSettings().easeTechnicalDensity).toBe(true);
+    });
     const denseTimeline = parseJson3Transcript(
       {
         events: [
@@ -561,6 +569,115 @@ describe('PlaybackSession controller runtime', () => {
     video.currentTime = 2.0;
     session.setTimeline(denseTimeline, true);
     expect(session.buildTelemetry().pacingCue).toBe('dense');
+
+    session.teardown(false);
+  });
+
+  it('holds slow_recap during music_bypass and cleanly returns to 1.0x music_bypass afterward', async () => {
+    const bypass: PlaybackBypassState = 'music_bypass';
+    const video = new FakeVideoElement();
+    video.currentTime = 8.0;
+    syncData.todayJrSettings = { ...DEFAULT_SETTINGS, recapBackSec: 5, recapSpeed: 0.85 };
+
+    const session = new PlaybackSession({
+      getScopeId: () => 'UC_MUSIC',
+      getTelemetryMeta: () => ({ title: 'Music Clip', channelId: 'UC_MUSIC', channelName: 'Band' }),
+      getBypassState: () => bypass,
+      onSyncUi: () => {},
+    });
+
+    await session.init();
+    session.setActiveVideoId('vid-music-recap');
+    session.bindVideo(video as unknown as HTMLVideoElement);
+    session.setTimeline(makeTimeline(), true);
+    expect(session.getStatus()).toBe('music_bypass');
+    expect(video.playbackRate).toBe(1.0);
+
+    expect(session.triggerSlowRecap()).toBe(true);
+    expect(video.currentTime).toBeCloseTo(3.0, 2);
+    expect(session.getStatus()).toBe('slow_recap');
+    expect(video.playbackRate).toBeCloseTo(0.85, 2);
+
+    // Next ticks before returnAtSec must NOT revert to 1.0x music_bypass
+    video.currentTime = 5.0;
+    session.runSingleTick(false);
+    expect(session.getStatus()).toBe('slow_recap');
+    expect(video.playbackRate).toBeCloseTo(0.85, 2);
+
+    // Reaching returnAtSec restores music_bypass cleanly
+    video.currentTime = 8.2;
+    session.runSingleTick(false);
+    expect(session.getStatus()).toBe('music_bypass');
+    expect(video.playbackRate).toBe(1.0);
+    expect(session.buildTelemetry().recapSnippet).toBeUndefined();
+
+    session.teardown(false);
+  });
+
+  it('makes init() idempotent and ignores phantom time-saved while buffering or stalled', async () => {
+    const video = new FakeVideoElement();
+    video.readyState = 2; // HAVE_CURRENT_DATA (buffering)
+    const session = new PlaybackSession({
+      getScopeId: () => 'UC_BUF',
+      getTelemetryMeta: () => ({ title: 'Buf', channelId: 'UC_BUF', channelName: 'Creator' }),
+      onSyncUi: () => {},
+    });
+
+    expect(await session.init()).toBe(true);
+    expect(await session.init()).toBe(true);
+    expect(storageListeners).toHaveLength(1);
+
+    session.setActiveVideoId('vid-buf');
+    session.bindVideo(video as unknown as HTMLVideoElement);
+    session.setTimeline(makeTimeline(), true);
+
+    // Buffering ticks accumulate zero saved time
+    session.runSingleTick(false);
+    expect(session.buildTelemetry().timeSavedSec).toBe(0);
+
+    // Even at readyState = 4, stalled media clock (unchanged currentTime) accumulates zero
+    video.readyState = 4;
+    session.runSingleTick(false);
+    session.runSingleTick(false);
+    expect(session.buildTelemetry().timeSavedSec).toBe(0);
+
+    // Advancing media time accumulates real positive savings
+    video.currentTime += 0.4;
+    session.runSingleTick(false);
+    expect(session.buildTelemetry().timeSavedSec).toBeGreaterThan(0);
+
+    session.teardown(false);
+  });
+
+  it('persists adjustTargetWpm onto active custom CategoryRule without overwriting global targetWpm', async () => {
+    syncData.todayJrSettings = setCategoryRule(
+      { ...DEFAULT_SETTINGS, targetWpm: 190 },
+      'Education',
+      'custom',
+      220,
+    );
+    const video = new FakeVideoElement();
+    const session = new PlaybackSession({
+      getScopeId: () => 'UC_GLOBAL',
+      getCategory: () => 'Education',
+      getTelemetryMeta: () => ({
+        title: 'CS Lecture',
+        channelId: 'UC_GLOBAL',
+        channelName: 'Dept',
+        category: 'Education',
+      }),
+      onSyncUi: () => {},
+    });
+
+    await session.init();
+    session.setActiveVideoId('vid-cat-edit');
+    session.bindVideo(video as unknown as HTMLVideoElement);
+    session.setTimeline(makeTimeline(), true);
+
+    await session.adjustTargetWpm(15, true);
+    expect(session.getEffectiveSettings().targetWpm).toBe(235);
+    expect(session.getSettings().targetWpm).toBe(190);
+    expect((syncData.todayJrSettings as TodayJrSettings).targetWpm).toBe(190);
 
     session.teardown(false);
   });

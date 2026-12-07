@@ -7,6 +7,29 @@ import {
   TranscriptSearchResult,
   VideoTelemetry,
 } from '../core/types';
+import { getExt } from '../shared/browser-api';
+
+/**
+ * Dispatches an extension runtime message asynchronously while tearing down cleanly if
+ * the extension context has been invalidated (e.g., update or reload).
+ */
+export function postRuntimeMessageSafe(
+  message: RuntimeMessage,
+  isContextValid: () => boolean,
+  onInvalidated: () => void,
+): void {
+  void (async () => {
+    try {
+      await getExt().runtime.sendMessage(message);
+    } catch (err) {
+      if (!isContextValid() || String(err).includes('context invalidated')) {
+        onInvalidated();
+      }
+    }
+  })();
+}
+
+import type { PillCallbacks } from './player-pill-dom';
 
 export interface PlaybackSessionActionTarget {
   applyFitToTime: (targetRemainingSec: number) => FitToTimeResult | null;
@@ -38,6 +61,35 @@ export interface SessionRuntimeHandlerOptions {
   telemetryDelayMs: number;
   canHandleActions: () => boolean;
   supportGenericTeardown?: boolean;
+}
+
+/**
+ * Maps `PlaybackSession` action methods onto `PlayerPill` UI callbacks cleanly.
+ */
+export function createSessionPillCallbacks(session: PlaybackSessionActionTarget): PillCallbacks {
+  return {
+    onToggleEnabled: () => {
+      void session.toggleEnabledOrResume();
+    },
+    onAdjustWpm: (deltaWpm, immediate = false) => {
+      void session.adjustTargetWpm(deltaWpm, immediate);
+    },
+    onSetTargetWpm: (targetWpm, immediate = false) => {
+      void session.setTargetWpmDirect(targetWpm, immediate);
+    },
+    onSelectSilenceMode: (mode) => {
+      void session.setSilenceMode(mode);
+    },
+    onTriggerSlowRecap: () => {
+      session.triggerSlowRecap();
+    },
+    onApplyFitToTime: (targetRemainingSec) => session.applyFitToTime(targetRemainingSec),
+    onClearFitToTime: () => {
+      session.clearFitToTime();
+    },
+    onSearchTranscript: (query, maxResults) => session.searchActiveTranscript(query, maxResults),
+    onSeekToTime: (timeSec) => session.seekToTranscriptTime(timeSec),
+  };
 }
 
 /**

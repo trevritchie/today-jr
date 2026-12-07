@@ -1,4 +1,5 @@
 import { UiTheme } from '../core/types';
+import { isEditableEventTarget as isDomEditableTarget } from '../shared/dom-helpers';
 
 /**
  * Returns true when running on a YouTube `/embed/...` player page.
@@ -76,23 +77,5 @@ export function detectYouTubeTheme(): UiTheme {
  * Checks whether a target lives inside an editable field (search, comments, inputs).
  */
 export function isEditableEventTarget(target: EventTarget | null): boolean {
-  if (!target || typeof HTMLElement === 'undefined') {
-    return false;
-  }
-  let current: unknown = target;
-  while (
-    current instanceof HTMLElement &&
-    current.shadowRoot &&
-    current.shadowRoot.activeElement instanceof HTMLElement &&
-    current.shadowRoot.activeElement !== current
-  ) {
-    current = current.shadowRoot.activeElement;
-  }
-  if (!(current instanceof HTMLElement)) {
-    return false;
-  }
-  const tag = current.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-  if (current.isContentEditable) return true;
-  return Boolean(current.closest('[contenteditable="true"], #search-input, ytd-commentbox'));
+  return isDomEditableTarget(target, '#search-input, ytd-commentbox');
 }

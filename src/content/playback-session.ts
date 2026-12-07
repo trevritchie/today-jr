@@ -4,9 +4,8 @@ import {
   resolveEffectiveSettings,
   updateScopedPaceSettings,
 } from '../core/channel-settings';
-import { formatClockRemaining } from '../core/time-format';
-import { computeRecapRate, SlowRecapState } from '../core/recap';
 import { SpeedController } from '../core/speed-controller';
+import { formatClockRemaining } from '../core/time-format';
 import { searchTranscript } from '../core/transcript-search';
 import {
   ControllerStatus,
@@ -15,7 +14,6 @@ import {
   FitToTimeResult,
   SilenceMode,
   SmartPacingCue,
-  TargetTimeClamp,
   TodayJrCommand,
   TodayJrSettings,
   TranscriptSearchResult,
@@ -25,24 +23,14 @@ import {
 } from '../core/types';
 import { computeToolbarBadgeState } from '../core/ui-helpers';
 import { isExtensionRuntimeAvailable } from '../shared/browser-api';
+import { isEditableEventTarget } from '../shared/dom-helpers';
 import { debug } from '../shared/log';
 import { createSettingsWriter, loadSettings, onSettingsChanged } from '../shared/settings-store';
+import { ForecastCache } from './forecast-cache';
 import { buildPillStateFromSettings, PillCallbacks, PillState } from './player-pill';
-import {
-  assembleSessionTelemetry,
-  attachSessionLifecycleListeners,
-  buildSlowRecapPlan,
-  computeSessionForecast,
-  createSessionPillCallbacks,
-  ForecastCacheState,
-  isSessionActiveForSpeechControl,
-  postRuntimeMessageSafe,
-  prepareStatsFlushPayload,
-  resolveFixedTickState,
-  shouldRewindOnPauseResume,
-  solveFitForSession,
-} from './session-actions';
-import { isEditableEventTarget } from './youtube-dom';
+import { RecapController } from './recap-controller';
+import { createSessionPillCallbacks, postRuntimeMessageSafe } from './session-runtime-router';
+import { StatsAccumulator } from './stats-accumulator';
 
 export type PlaybackBypassState = 'ad_bypass' | 'speedmaster' | 'music_bypass' | 'live' | null;
 
@@ -74,28 +62,38 @@ export interface PlaybackSessionHooks {
   onTeardown?: () => void;
 }
 
+interface FixedTickOutcome {
+  status: ControllerStatus;
+  rate: number;
+  writeRate: boolean;
+  clearRecap: boolean;
+}
+
 const TICK_INTERVAL_MS = 250;
 const REWIND_PAUSE_THRESHOLD_MS = 10_000;
 const REWIND_BACK_SEC = 1.5;
 
 /**
- * Shared MV3 content-script session managing WPM pacing, rate writes, forecast caching,
- * settings sync, stats accumulation, commands, and clean teardown across YouTube & HTML5 sites.
+ * Shared MV3 content-script session coordinating adaptive WPM control, rate writes,
+ * forecast caching, recap state, stats accumulation, settings sync, and clean teardown.
  */
 export class PlaybackSession {
   private readonly hooks: PlaybackSessionHooks;
   private readonly settingsWriter = createSettingsWriter({ throttleMs: 1000 });
   private readonly controller = new SpeedController(DEFAULT_SETTINGS);
   private readonly lifecycleAbort = new AbortController();
+  private readonly stats = new StatsAccumulator();
+  private readonly recap = new RecapController();
+  private readonly forecast = new ForecastCache();
 
   private settings: TodayJrSettings = { ...DEFAULT_SETTINGS };
+  private initialized = false;
   private orphaned = false;
   private unsubscribeSettings: (() => void) | null = null;
 
   private activeVideoId: string | null = null;
   private boundVideoEl: HTMLVideoElement | null = null;
   private timeline: TranscriptTimeline | null = null;
-  private readonly forecastCache: ForecastCacheState = { table: null, cacheKey: '' };
 
   private manualOverride = false;
   private lastWrittenRate = 1.0;
@@ -104,20 +102,9 @@ export class PlaybackSession {
   private lastAppliedRate = 1.0;
   private lastPacingCue: SmartPacingCue = null;
 
-  private timeSavedSec = 0;
-  private pendingSavedDeltaSec = 0;
-  private pendingWatchedDeltaSec = 0;
-  private watchedCurrentVideoWallSec = 0;
-  private countedCurrentVideo = false;
-
   private tickIntervalId: number | null = null;
   private lastTickWallMs = 0;
   private pausedAtWallMs: number | null = null;
-  private recapState: SlowRecapState | null = null;
-  private expectedRecapSeekSec: number | null = null;
-  private recapSnippet: string | null = null;
-  private videoTargetWpmOverride: number | null = null;
-  private fitClamped: TargetTimeClamp = null;
   private lastBadgeKey = '';
 
   private readonly onPlayBound = (): void => {
@@ -125,25 +112,13 @@ export class PlaybackSession {
     if (this.orphaned || !video) return;
     const pausedAt = this.pausedAtWallMs;
     this.pausedAtWallMs = null;
-    if (
-      shouldRewindOnPauseResume({
-        enabled: this.settings.enabled,
-        rewindOnResume: this.settings.rewindOnResume,
-        hasRecap: this.recapState !== null,
-        scopeIgnored: this.isScopeIgnored(),
-        categoryIgnored: this.isCategoryIgnored(),
-        manualOverride: this.manualOverride,
-        bypass: this.hooks.getBypassState?.() ?? null,
-        pausedAtWallMs: pausedAt,
-        pauseThresholdMs: REWIND_PAUSE_THRESHOLD_MS,
-        videoEnded: video.ended,
-        currentTimeSec: video.currentTime,
-      })
-    ) {
+
+    if (this.shouldRewindOnResume(video, pausedAt)) {
       video.currentTime = Math.max(0, video.currentTime - REWIND_BACK_SEC);
       this.emitToast('Rewound 1.5s');
     }
 
+    this.stats.resetMediaClock();
     this.lastTickWallMs = performance.now();
     this.hooks.onVideoPlay?.(video);
     this.startTickLoop();
@@ -154,6 +129,7 @@ export class PlaybackSession {
     if (this.orphaned) return;
     this.pausedAtWallMs = this.boundVideoEl && !this.boundVideoEl.ended ? Date.now() : null;
     this.lastTickWallMs = performance.now();
+    this.stats.resetMediaClock();
     this.flushStatsDelta(true);
     this.syncUiAndBadge();
   };
@@ -162,16 +138,8 @@ export class PlaybackSession {
     const video = this.boundVideoEl;
     if (this.orphaned || !video) return;
     this.pausedAtWallMs = null;
-    if (this.recapState !== null) {
-      if (
-        this.expectedRecapSeekSec !== null &&
-        Math.abs(video.currentTime - this.expectedRecapSeekSec) <= 1.5
-      ) {
-        this.expectedRecapSeekSec = null;
-      } else {
-        this.clearRecapState();
-      }
-    }
+    this.stats.resetMediaClock();
+    this.recap.handleSeeked(video.currentTime);
     this.runSingleTick(true);
   };
 
@@ -184,7 +152,7 @@ export class PlaybackSession {
     }
 
     if (Math.abs(video.playbackRate - this.lastWrittenRate) > 0.02) {
-      this.clearRecapState();
+      this.recap.clear();
       this.manualOverride = true;
       this.lastStatus = 'manual_override';
       this.lastAppliedRate = video.playbackRate;
@@ -222,12 +190,62 @@ export class PlaybackSession {
   }
 
   private isSpeechControlActive(bypass = this.hooks.getBypassState?.() ?? null): boolean {
-    return isSessionActiveForSpeechControl({
-      enabled: this.settings.enabled,
-      scopeIgnored: this.isScopeIgnored(),
-      categoryIgnored: this.isCategoryIgnored(),
-      bypass,
-    });
+    return (
+      this.settings.enabled &&
+      !this.isScopeIgnored() &&
+      !this.isCategoryIgnored() &&
+      bypass !== 'ad_bypass' &&
+      bypass !== 'speedmaster' &&
+      bypass !== 'music_bypass' &&
+      bypass !== 'live'
+    );
+  }
+
+  private shouldRewindOnResume(video: HTMLVideoElement, pausedAtWallMs: number | null): boolean {
+    const bypass = this.hooks.getBypassState?.() ?? null;
+    return (
+      this.settings.enabled &&
+      this.settings.rewindOnResume &&
+      !this.recap.isActive() &&
+      !this.isScopeIgnored() &&
+      !this.isCategoryIgnored() &&
+      !this.manualOverride &&
+      bypass !== 'ad_bypass' &&
+      bypass !== 'live' &&
+      pausedAtWallMs !== null &&
+      Date.now() - pausedAtWallMs >= REWIND_PAUSE_THRESHOLD_MS &&
+      !video.ended &&
+      Number.isFinite(video.currentTime) &&
+      video.currentTime > 2.0
+    );
+  }
+
+  private resolveFixedTick(
+    bypass: PlaybackBypassState,
+    videoRate: number,
+  ): FixedTickOutcome | 'speedmaster' | null {
+    if (!this.settings.enabled) {
+      return { status: 'disabled', rate: videoRate, writeRate: false, clearRecap: false };
+    }
+    if (bypass === 'ad_bypass') {
+      return { status: 'ad_bypass', rate: videoRate, writeRate: false, clearRecap: false };
+    }
+    if (bypass === 'speedmaster') {
+      return 'speedmaster';
+    }
+    if (bypass === 'live') {
+      return { status: 'idle', rate: videoRate, writeRate: false, clearRecap: false };
+    }
+    if (this.isScopeIgnored()) {
+      return { status: 'channel_ignored', rate: 1.0, writeRate: true, clearRecap: true };
+    }
+    if (this.isCategoryIgnored()) {
+      return { status: 'category_ignored', rate: 1.0, writeRate: true, clearRecap: true };
+    }
+    if (bypass === 'music_bypass') {
+      return { status: 'music_bypass', rate: 1.0, writeRate: true, clearRecap: false };
+    }
+    return null;
   }
 
   private getBaseEffectiveSettings(settings: TodayJrSettings = this.settings): TodayJrSettings {
@@ -236,32 +254,23 @@ export class PlaybackSession {
 
   public getEffectiveSettings(): TodayJrSettings {
     const base = this.getBaseEffectiveSettings();
-    return this.videoTargetWpmOverride !== null
-      ? { ...base, targetWpm: this.videoTargetWpmOverride }
-      : base;
+    const overrideWpm = this.forecast.getVideoTargetWpmOverride();
+    return overrideWpm !== null ? { ...base, targetWpm: overrideWpm } : base;
   }
 
   public getVideoTargetWpmOverride(): number | null {
-    return this.videoTargetWpmOverride;
-  }
-
-  private clearRecapState(): void {
-    this.recapState = null;
-    this.expectedRecapSeekSec = null;
-    this.recapSnippet = null;
+    return this.forecast.getVideoTargetWpmOverride();
   }
 
   public isScopeIgnored(): boolean {
     const scopeId = this.hooks.getScopeId()?.trim();
-    if (!scopeId) return false;
-    return getChannelMode(this.settings, scopeId) === 'off';
+    return scopeId ? getChannelMode(this.settings, scopeId) === 'off' : false;
   }
 
   public isCategoryIgnored(): boolean {
     const mode = getChannelMode(this.settings, this.hooks.getScopeId());
     if (mode !== 'global') return false;
-    const rule = findCategoryRule(this.settings, this.hooks.getCategory?.());
-    return rule?.mode === 'off';
+    return findCategoryRule(this.settings, this.hooks.getCategory?.())?.mode === 'off';
   }
 
   public getActiveVideoId(): string | null {
@@ -314,10 +323,15 @@ export class PlaybackSession {
   }
 
   /**
-   * Loads persisted settings, wires cross-context settings listeners, and sets up lifecycle flushes.
+   * Loads persisted settings once, wires settings sync listeners, and registers lifecycle flushes.
+   * Safe against duplicate calls (idempotent).
    */
   public async init(): Promise<boolean> {
     if (!this.isContextValid()) return false;
+    if (this.initialized) {
+      return !this.orphaned;
+    }
+    this.initialized = true;
 
     try {
       this.settings = await loadSettings();
@@ -341,15 +355,14 @@ export class PlaybackSession {
       const prevSavedWpm = this.getBaseEffectiveSettings(this.settings).targetWpm;
       const nextSavedWpm = this.getBaseEffectiveSettings(merged).targetWpm;
       if (prevSavedWpm !== nextSavedWpm) {
-        this.videoTargetWpmOverride = null;
-        this.fitClamped = null;
+        this.forecast.clearFit();
       }
       this.settingsWriter.syncObserved(merged);
       this.settings = merged;
       this.refreshSettings();
 
       if (!merged.enabled) {
-        this.clearRecapState();
+        this.recap.clear();
         if (wasEnabled || this.manualOverride) {
           this.manualOverride = false;
           if (this.boundVideoEl && (this.hooks.getBypassState?.() ?? null) !== 'ad_bypass') {
@@ -369,15 +382,22 @@ export class PlaybackSession {
       this.syncUiAndBadge();
     });
 
-    attachSessionLifecycleListeners(
-      signal,
+    window.addEventListener(
+      'pagehide',
       () => {
         this.flushStatsDelta(true);
         void this.settingsWriter.flush();
       },
+      { signal },
+    );
+    document.addEventListener(
+      'visibilitychange',
       () => {
-        this.flushStatsDelta(true);
+        if (document.visibilityState === 'hidden') {
+          this.flushStatsDelta(true);
+        }
       },
+      { signal },
     );
 
     return !this.orphaned;
@@ -406,6 +426,7 @@ export class PlaybackSession {
 
     this.detachVideo();
     this.boundVideoEl = video;
+    this.stats.resetMediaClock();
     this.setVideoListeners(video, true);
 
     return video;
@@ -415,12 +436,12 @@ export class PlaybackSession {
     if (!this.boundVideoEl) return;
     this.setVideoListeners(this.boundVideoEl, false);
     this.boundVideoEl = null;
+    this.stats.resetMediaClock();
   }
 
   public setTimeline(nextTimeline: TranscriptTimeline | null, snap = true): void {
     this.timeline = nextTimeline;
-    this.forecastCache.table = null;
-    this.forecastCache.cacheKey = '';
+    this.forecast.invalidateTable();
     this.controller.setTimeline(nextTimeline);
     if (snap && this.activeVideoId) {
       this.runSingleTick(true);
@@ -432,22 +453,15 @@ export class PlaybackSession {
     this.stopTickLoop();
     this.activeVideoId = null;
     this.timeline = null;
-    this.forecastCache.table = null;
-    this.forecastCache.cacheKey = '';
+    this.forecast.reset();
     this.manualOverride = false;
     this.pausedAtWallMs = null;
-    this.clearRecapState();
-    this.videoTargetWpmOverride = null;
-    this.fitClamped = null;
+    this.recap.clear();
+    this.stats.reset();
     this.lastStatus = 'idle';
     this.lastSpeakerWpm = null;
     this.lastAppliedRate = 1.0;
     this.lastPacingCue = null;
-    this.timeSavedSec = 0;
-    this.pendingSavedDeltaSec = 0;
-    this.pendingWatchedDeltaSec = 0;
-    this.watchedCurrentVideoWallSec = 0;
-    this.countedCurrentVideo = false;
     this.controller.setTimeline(null);
     this.controller.reset();
   }
@@ -471,13 +485,12 @@ export class PlaybackSession {
   public computeActiveForecast(): DurationForecast | null {
     const bypass = this.hooks.getBypassState?.() ?? null;
     if (!this.isSpeechControlActive(bypass) && bypass !== 'speedmaster') return null;
-    return computeSessionForecast({
+    return this.forecast.computeForecast({
       activeVideoId: this.activeVideoId,
       video: this.boundVideoEl,
       timeline: this.timeline,
       manualOverride: this.manualOverride,
       effective: this.getEffectiveSettings(),
-      cache: this.forecastCache,
     });
   }
 
@@ -513,37 +526,37 @@ export class PlaybackSession {
           : 0.25;
       this.lastTickWallMs = nowMs;
 
-      const fixed = resolveFixedTickState({
-        enabled: this.settings.enabled,
-        bypass: this.hooks.getBypassState?.() ?? null,
-        scopeIgnored: this.isScopeIgnored(),
-        categoryIgnored: this.isCategoryIgnored(),
-        videoRate: video.playbackRate,
-      });
+      const fixed = this.resolveFixedTick(
+        this.hooks.getBypassState?.() ?? null,
+        video.playbackRate,
+      );
       if (fixed === 'speedmaster') {
         this.syncUiAndBadge();
         return;
       }
-      if (fixed) {
-        if (fixed.clearRecap) this.clearRecapState();
+      if (fixed && fixed.status !== 'music_bypass') {
+        if (fixed.clearRecap) this.recap.clear();
         this.finishFixedTick(fixed.status, fixed.rate, fixed.writeRate);
         return;
       }
 
       let snapAfterRecap = snapOnSeek;
-      if (this.recapState) {
-        if (video.currentTime >= this.recapState.returnAtSec) {
-          this.clearRecapState();
-          this.emitToast('Auto pace resumed');
-          snapAfterRecap = true;
-        } else {
-          this.writePlaybackRate(this.recapState.recapRate);
-          this.lastStatus = 'slow_recap';
-          this.lastAppliedRate = this.recapState.recapRate;
-          this.lastPacingCue = null;
-          this.syncUiAndBadge();
-          return;
-        }
+      const recapStep = this.recap.evaluateTick(video.currentTime);
+      if (recapStep === 'resumed') {
+        this.emitToast('Auto pace resumed');
+        snapAfterRecap = true;
+      } else if (recapStep !== 'inactive') {
+        this.writePlaybackRate(recapStep.recapRate);
+        this.lastStatus = 'slow_recap';
+        this.lastAppliedRate = recapStep.recapRate;
+        this.lastPacingCue = null;
+        this.syncUiAndBadge();
+        return;
+      }
+
+      if (fixed) {
+        this.finishFixedTick(fixed.status, fixed.rate, fixed.writeRate);
+        return;
       }
 
       if (this.manualOverride) {
@@ -564,15 +577,8 @@ export class PlaybackSession {
       this.lastPacingCue = result.pacingCue ?? null;
 
       this.writePlaybackRate(result.appliedRate);
-
-      if (!video.paused && !video.ended && result.status !== 'no_captions') {
-        const savedStep = dtWallSec * (result.appliedRate - 1.0);
-        this.timeSavedSec += savedStep;
-        this.pendingSavedDeltaSec += savedStep;
-        this.pendingWatchedDeltaSec += dtWallSec;
-        this.watchedCurrentVideoWallSec += dtWallSec;
-        this.flushStatsDelta(false);
-      }
+      this.stats.recordTick(video, dtWallSec, result.appliedRate, result.status);
+      this.flushStatsDelta(false);
 
       this.syncUiAndBadge();
     } catch (err) {
@@ -612,9 +618,9 @@ export class PlaybackSession {
       {
         videoId: this.activeVideoId,
         hasCaptions: this.hasTimeline(),
-        videoTargetWpmOverride: this.videoTargetWpmOverride,
-        fitClamped: this.fitClamped,
-        recapSnippet: this.recapState ? this.recapSnippet : null,
+        videoTargetWpmOverride: this.forecast.getVideoTargetWpmOverride(),
+        fitClamped: this.forecast.getFitClamped(),
+        recapSnippet: this.recap.getActiveSnippet(),
       },
     );
     this.hooks.onSyncUi(pillState, this.boundVideoEl, this.activeVideoId);
@@ -653,22 +659,8 @@ export class PlaybackSession {
   }
 
   public flushStatsDelta(force = false): void {
-    if (!this.isContextValid()) return;
-    const prepared = prepareStatsFlushPayload({
+    this.stats.flush(
       force,
-      pendingWatchedDeltaSec: this.pendingWatchedDeltaSec,
-      pendingSavedDeltaSec: this.pendingSavedDeltaSec,
-      watchedCurrentVideoWallSec: this.watchedCurrentVideoWallSec,
-      countedCurrentVideo: this.countedCurrentVideo,
-    });
-    if (!prepared) return;
-
-    this.countedCurrentVideo = prepared.nextCounted;
-    this.pendingSavedDeltaSec = 0;
-    this.pendingWatchedDeltaSec = 0;
-
-    postRuntimeMessageSafe(
-      prepared.message,
       () => this.isContextValid(),
       () => this.teardown(false),
     );
@@ -700,7 +692,7 @@ export class PlaybackSession {
 
     const nextEnabled = !this.settings.enabled;
     this.manualOverride = false;
-    this.clearRecapState();
+    this.recap.clear();
     this.persistSettings({ ...this.settings, enabled: nextEnabled }, true);
     this.emitToast(
       nextEnabled ? `Today Jr! On (${this.getEffectiveSettings().targetWpm} WPM)` : 'Today Jr! Off',
@@ -716,8 +708,7 @@ export class PlaybackSession {
   }
 
   private applyScopedWpmTarget(nextWpm: number, immediate: boolean, toastText?: string): void {
-    this.videoTargetWpmOverride = null;
-    this.fitClamped = null;
+    this.forecast.clearFit();
     this.persistSettings(
       updateScopedPaceSettings(
         this.settings,
@@ -752,7 +743,12 @@ export class PlaybackSession {
   public async setSilenceMode(mode: SilenceMode): Promise<void> {
     if (this.orphaned) return;
     this.persistSettings(
-      updateScopedPaceSettings(this.settings, this.hooks.getScopeId(), { silenceMode: mode }),
+      updateScopedPaceSettings(
+        this.settings,
+        this.hooks.getScopeId(),
+        { silenceMode: mode },
+        this.hooks.getCategory?.(),
+      ),
       true,
     );
     const effective = this.getEffectiveSettings();
@@ -782,26 +778,17 @@ export class PlaybackSession {
       return false;
     }
 
-    const backSec = this.settings.recapBackSec;
-    const returnAtSec = this.recapState ? this.recapState.returnAtSec : video.currentTime;
-    const recapRate = this.recapState
-      ? this.recapState.recapRate
-      : computeRecapRate(this.lastAppliedRate || video.playbackRate, this.settings.recapSpeed);
-    const plan = buildSlowRecapPlan({
+    const plan = this.recap.trigger({
+      video,
       timeline: this.timeline,
-      currentTimeSec: video.currentTime,
-      backSec,
-      returnAtSec,
-      recapRate,
+      backSec: this.settings.recapBackSec,
+      currentAppliedRate: this.lastAppliedRate || video.playbackRate,
+      configuredRecapSpeed: this.settings.recapSpeed,
     });
 
     this.manualOverride = false;
     this.pausedAtWallMs = null;
-    this.recapState = { returnAtSec: plan.returnAtSec, recapRate: plan.recapRate };
-    this.recapSnippet = plan.recapSnippet;
-    this.expectedRecapSeekSec =
-      Math.abs(video.currentTime - plan.targetSec) > 0.05 ? plan.targetSec : null;
-    video.currentTime = plan.targetSec;
+    this.stats.resetMediaClock();
     this.writePlaybackRate(plan.recapRate);
     this.lastStatus = 'slow_recap';
     this.lastAppliedRate = plan.recapRate;
@@ -820,18 +807,16 @@ export class PlaybackSession {
       return null;
     }
 
-    const solved = solveFitForSession(
-      this.timeline,
-      this.boundVideoEl,
-      this.getBaseEffectiveSettings(),
+    const solved = this.forecast.solveFit({
+      timeline: this.timeline,
+      video: this.boundVideoEl,
+      baseSettings: this.getBaseEffectiveSettings(),
       targetRemainingSec,
-    );
+    });
     if (!solved) return null;
 
     this.manualOverride = false;
-    this.clearRecapState();
-    this.videoTargetWpmOverride = solved.targetWpm;
-    this.fitClamped = solved.clamped;
+    this.recap.clear();
     this.refreshSettings();
     this.runSingleTick(true);
     this.syncUiAndBadge();
@@ -841,8 +826,7 @@ export class PlaybackSession {
 
   public clearFitToTime(): void {
     if (this.orphaned) return;
-    this.videoTargetWpmOverride = null;
-    this.fitClamped = null;
+    this.forecast.clearFit();
     this.refreshSettings();
     this.runSingleTick(true);
     this.syncUiAndBadge();
@@ -863,8 +847,9 @@ export class PlaybackSession {
         ? video.duration
         : Number.POSITIVE_INFINITY;
     const nextSec = Math.max(0, Math.min(maxDur, timeSec));
-    this.clearRecapState();
+    this.recap.clear();
     this.pausedAtWallMs = null;
+    this.stats.resetMediaClock();
     video.currentTime = nextSec;
     this.runSingleTick(true);
     this.syncUiAndBadge();
@@ -874,7 +859,7 @@ export class PlaybackSession {
 
   public clearManualOverride(): VideoTelemetry {
     this.manualOverride = false;
-    this.clearRecapState();
+    this.recap.clear();
     this.runSingleTick(true);
     return this.buildTelemetry();
   }
@@ -889,33 +874,50 @@ export class PlaybackSession {
   }
 
   public buildTelemetry(): VideoTelemetry {
-    return assembleSessionTelemetry({
-      activeVideoId: this.activeVideoId,
-      video: this.boundVideoEl,
-      settings: this.settings,
-      scopeId: this.hooks.getScopeId(),
-      categoryHint: this.hooks.getCategory?.(),
-      meta: this.hooks.getTelemetryMeta(),
+    const video = this.boundVideoEl;
+    const isPlaying = Boolean(this.activeVideoId && video && !video.paused && !video.ended);
+    const meta = this.hooks.getTelemetryMeta();
+    const resolvedCategory = meta.category?.trim() || this.hooks.getCategory?.()?.trim() || '';
+    const scopeId = this.hooks.getScopeId();
+    const catRule =
+      resolvedCategory && getChannelMode(this.settings, scopeId) === 'global'
+        ? findCategoryRule(this.settings, resolvedCategory)
+        : null;
+
+    return {
+      videoId: this.activeVideoId,
+      title: meta.title,
+      channelId: meta.channelId,
+      channelName: meta.channelName,
       status: this.lastStatus,
       speakerWpm: this.lastSpeakerWpm,
-      timeline: this.timeline,
+      averageVideoWpm:
+        this.timeline && this.timeline.averageWpm > 0 ? this.timeline.averageWpm : null,
       appliedRate: this.lastAppliedRate,
-      effectiveTargetWpm: this.getEffectiveSettings().targetWpm,
-      timeSavedSec: this.timeSavedSec,
-      unsavedDeltaSec: this.pendingSavedDeltaSec,
+      targetWpm: this.getEffectiveSettings().targetWpm,
+      timeSavedSec: this.stats.getTimeSavedSec(),
+      unsavedDeltaSec: this.stats.getPendingSavedDeltaSec(),
       forecast: this.computeActiveForecast(),
-      videoTargetWpmOverride: this.videoTargetWpmOverride,
-      fitClamped: this.fitClamped,
-      recapSnippet: this.recapState ? this.recapSnippet : null,
-      pacingCue: this.lastPacingCue,
-    });
+      hasCaptions: this.hasTimeline(),
+      isPlaying,
+      youtubeTheme: meta.youtubeTheme,
+      sourceKind: meta.sourceKind,
+      siteOrigin: meta.siteOrigin,
+      ...(resolvedCategory ? { category: resolvedCategory } : {}),
+      ...(catRule ? { activeCategoryRuleMode: catRule.mode } : {}),
+      ...(this.forecast.getVideoTargetWpmOverride() !== null
+        ? { videoTargetWpmOverride: this.forecast.getVideoTargetWpmOverride() }
+        : {}),
+      ...(this.forecast.getFitClamped() ? { fitClamped: this.forecast.getFitClamped() } : {}),
+      ...(this.recap.getActiveSnippet() ? { recapSnippet: this.recap.getActiveSnippet() } : {}),
+      ...(this.lastPacingCue ? { pacingCue: this.lastPacingCue } : {}),
+    };
   }
 
   public teardown(resetRate = false): void {
     if (this.orphaned) return;
-    this.clearRecapState();
-    this.videoTargetWpmOverride = null;
-    this.fitClamped = null;
+    this.recap.clear();
+    this.forecast.reset();
     if (
       resetRate &&
       this.boundVideoEl &&
