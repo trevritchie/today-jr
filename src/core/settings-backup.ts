@@ -1,5 +1,13 @@
 import { enforceChannelRuleCap } from './channel-settings';
-import { sanitizeSettings, SETTINGS_SCHEMA_VERSION, TodayJrSettings } from './types';
+import { filterGenericOriginPatterns } from './origin-patterns';
+import {
+  DEFAULT_SETTINGS,
+  sanitizeSettings,
+  SETTINGS_SCHEMA_VERSION,
+  TodayJrSettings,
+} from './types';
+
+declare const __APP_VERSION__: string | undefined;
 
 export const MAX_BACKUP_BYTES = 1_048_576;
 
@@ -31,58 +39,14 @@ export type SettingsBackupImportResult =
       error: string;
     };
 
-const ORIGIN_PATTERN_RE = /^https?:\/\/[^/\s]+\/\*$/i;
-const BUILTIN_YOUTUBE_PATTERNS = new Set([
-  'https://www.youtube.com/*',
-  'https://www.youtube-nocookie.com/*',
-]);
-
-const RECOGNIZED_SETTINGS_KEYS = [
-  'enabled',
-  'targetWpm',
-  'minSpeed',
-  'maxSpeed',
-  'silenceMode',
-  'silenceBoostSpeed',
-  'autoSkipMusic',
-  'showToolbarBadge',
-  'showPlayerTimeLeft',
-  'showGenericFloatingBadge',
-  'fallbackSpeed',
-  'responsiveness',
-  'rewindOnResume',
-  'recapBackSec',
-  'recapSpeed',
-  'discountFillers',
-  'easeTechnicalDensity',
-  'categoryRules',
-  'ignoredChannels',
-  'channelOverrides',
-  'schemaVersion',
-] as const;
+const RECOGNIZED_SETTINGS_KEYS = Object.keys(DEFAULT_SETTINGS) as Array<keyof TodayJrSettings>;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 function normalizeOriginList(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  for (const item of raw) {
-    if (typeof item !== 'string') continue;
-    const trimmed = item.trim();
-    if (!trimmed || !ORIGIN_PATTERN_RE.test(trimmed)) continue;
-    try {
-      const parsed = new URL(trimmed.slice(0, -1));
-      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') continue;
-      const canonical = `${parsed.origin}/*`;
-      if (BUILTIN_YOUTUBE_PATTERNS.has(canonical)) continue;
-      seen.add(canonical);
-    } catch {
-      // Ignore malformed origin patterns
-    }
-  }
-  return Array.from(seen);
+  return Array.isArray(raw) ? filterGenericOriginPatterns(raw as string[]) : [];
 }
 
 function finalizeImportedSettings(candidate: Partial<TodayJrSettings>): TodayJrSettings {
@@ -105,11 +69,12 @@ export function createSettingsBackup(
   exportedAt = new Date().toISOString(),
 ): SettingsBackupEnvelope {
   const normalizedSettings = finalizeImportedSettings(settings);
+  const fallbackVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
   return {
     app: 'today-jr',
     formatVersion: 1,
     exportedAt,
-    extensionVersion: extensionVersion || '1.2.0',
+    extensionVersion: extensionVersion || fallbackVersion,
     settings: normalizedSettings,
     enabledSiteOrigins: normalizeOriginList(enabledSiteOrigins),
   };
@@ -157,7 +122,9 @@ export function parseSettingsBackup(rawText: string): SettingsBackupImportResult
     candidateObj = parsed;
   }
 
-  const hasRecognizedKey = RECOGNIZED_SETTINGS_KEYS.some((key) => key in candidateObj);
+  const hasRecognizedKey = RECOGNIZED_SETTINGS_KEYS.some((key) =>
+    Object.prototype.hasOwnProperty.call(candidateObj, key),
+  );
   if (!hasRecognizedKey) {
     return { ok: false, error: 'No recognizable Today Jr! settings were found in this file.' };
   }

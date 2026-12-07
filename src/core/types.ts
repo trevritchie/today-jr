@@ -5,7 +5,15 @@ export type ChannelControlMode = 'global' | 'custom' | 'off';
 export type CategoryRuleMode = 'global' | 'custom' | 'off';
 export type TodayJrCommand = 'toggle-enabled' | 'increase-wpm' | 'decrease-wpm' | 'slow-recap';
 
-export const SETTINGS_SCHEMA_VERSION = 2;
+export {
+  DEFAULT_SETTINGS,
+  OPTIMAL_LEARNING_WPM,
+  SETTING_BOUNDS,
+  SETTINGS_SCHEMA_VERSION,
+  YOUTUBE_CATEGORIES,
+  clampNumber as clamp,
+  sanitizeSettings,
+} from './settings-schema';
 
 export interface ChannelPaceSettings {
   targetWpm: number;
@@ -45,23 +53,6 @@ export interface CategoryRule {
   targetWpm?: number;
 }
 
-export const YOUTUBE_CATEGORIES = [
-  'Education',
-  'Science & Technology',
-  'News & Politics',
-  'Howto & Style',
-  'People & Blogs',
-  'Comedy',
-  'Entertainment',
-  'Film & Animation',
-  'Gaming',
-  'Sports',
-  'Travel & Events',
-  'Autos & Vehicles',
-  'Pets & Animals',
-  'Nonprofits & Activism',
-] as const;
-
 export interface IgnoredChannel {
   id: string;
   name: string;
@@ -91,37 +82,6 @@ export interface TodayJrSettings {
   ignoredChannels: IgnoredChannel[];
   channelOverrides: ChannelOverride[];
 }
-
-/**
- * Research-backed default listening pace for learning & comprehension:
- * balances attention/engagement (preventing mind-wandering below ~160 WPM)
- * with full working-memory retention (below the ~225–275 WPM cognitive load rise).
- */
-export const OPTIMAL_LEARNING_WPM = 190;
-
-export const DEFAULT_SETTINGS: TodayJrSettings = {
-  schemaVersion: SETTINGS_SCHEMA_VERSION,
-  enabled: true,
-  targetWpm: OPTIMAL_LEARNING_WPM,
-  minSpeed: 0.5,
-  maxSpeed: 2.5,
-  silenceMode: 'natural',
-  silenceBoostSpeed: 2.2,
-  autoSkipMusic: true,
-  showToolbarBadge: false,
-  showPlayerTimeLeft: false,
-  showGenericFloatingBadge: false,
-  fallbackSpeed: 1.0,
-  responsiveness: 'balanced',
-  rewindOnResume: false,
-  recapBackSec: 5,
-  recapSpeed: 1.0,
-  discountFillers: false,
-  easeTechnicalDensity: false,
-  categoryRules: [],
-  ignoredChannels: [],
-  channelOverrides: [],
-};
 
 export interface WordToken {
   text: string;
@@ -276,209 +236,15 @@ export type RuntimeMessage =
       isNewVideo: boolean;
     }
   | { type: 'TJ_RESET_STATS' }
-  | { type: 'TJ_SYNC_SITE_SCRIPTS'; tabId?: number; originPattern?: string }
+  | {
+      type: 'TJ_SYNC_SITE_SCRIPTS';
+      tabId?: number;
+      originPattern?: string;
+      originPatterns?: string[];
+    }
   | { type: 'TJ_TEARDOWN_GENERIC' }
   | { type: 'TJ_REVOKE_SITE'; originPattern: string }
   | { type: 'TJ_FIT_TO_TIME'; targetRemainingSec: number }
   | { type: 'TJ_CLEAR_FIT_TO_TIME' }
   | { type: 'TJ_SEARCH_TRANSCRIPT'; query: string; maxResults?: number }
   | { type: 'TJ_SEEK_VIDEO'; timeSec: number };
-
-export function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
-
-function isSilenceMode(value: unknown): value is SilenceMode {
-  return value === 'natural' || value === 'hold' || value === 'boost';
-}
-
-const CANONICAL_CATEGORY_MAP = new Map<string, string>(
-  YOUTUBE_CATEGORIES.map((category) => [category.toLowerCase(), category]),
-);
-
-function isPaceResponsiveness(value: unknown): value is PaceResponsiveness {
-  return value === 'steady' || value === 'balanced' || value === 'snappy';
-}
-
-function sanitizeCategoryRules(raw: unknown, defaultWpm: number): CategoryRule[] {
-  if (!Array.isArray(raw)) return [];
-  const rulesByKey = new Map<string, CategoryRule>();
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') continue;
-    const rawCategory = (item as Partial<CategoryRule>).category;
-    if (typeof rawCategory !== 'string' || !rawCategory.trim()) continue;
-    const trimmed = rawCategory.trim();
-    const key = trimmed.toLowerCase();
-    const canonical = CANONICAL_CATEGORY_MAP.get(key) ?? trimmed;
-    const mode = (item as Partial<CategoryRule>).mode;
-    if (mode !== 'custom' && mode !== 'off') continue;
-
-    if (mode === 'off') {
-      rulesByKey.set(key, { category: canonical, mode: 'off' });
-    } else {
-      const rawWpm = (item as Partial<CategoryRule>).targetWpm;
-      const targetWpm = Math.round(
-        clamp(typeof rawWpm === 'number' && Number.isFinite(rawWpm) ? rawWpm : defaultWpm, 80, 450),
-      );
-      rulesByKey.set(key, { category: canonical, mode: 'custom', targetWpm });
-    }
-    if (rulesByKey.size >= 30 && !rulesByKey.has(key)) break;
-  }
-  return Array.from(rulesByKey.values());
-}
-
-function sanitizePaceSettings(
-  input: Partial<ChannelPaceSettings>,
-  fallback: ChannelPaceSettings,
-): ChannelPaceSettings {
-  const minSpeed = clamp(
-    typeof input.minSpeed === 'number' && Number.isFinite(input.minSpeed)
-      ? Math.round(input.minSpeed * 20) / 20
-      : fallback.minSpeed,
-    0.1,
-    2.0,
-  );
-  const rawMax = clamp(
-    typeof input.maxSpeed === 'number' && Number.isFinite(input.maxSpeed)
-      ? Math.round(input.maxSpeed * 20) / 20
-      : fallback.maxSpeed,
-    1.0,
-    4.0,
-  );
-  const maxSpeed = Math.max(minSpeed, rawMax);
-
-  const targetWpm = Math.round(
-    clamp(
-      typeof input.targetWpm === 'number' && Number.isFinite(input.targetWpm)
-        ? input.targetWpm
-        : fallback.targetWpm,
-      80,
-      450,
-    ),
-  );
-
-  const silenceBoostSpeed = clamp(
-    typeof input.silenceBoostSpeed === 'number' && Number.isFinite(input.silenceBoostSpeed)
-      ? Math.round(input.silenceBoostSpeed * 20) / 20
-      : fallback.silenceBoostSpeed,
-    1.0,
-    4.0,
-  );
-
-  return {
-    targetWpm,
-    minSpeed,
-    maxSpeed,
-    silenceMode: isSilenceMode(input.silenceMode) ? input.silenceMode : fallback.silenceMode,
-    silenceBoostSpeed,
-    autoSkipMusic:
-      typeof input.autoSkipMusic === 'boolean' ? input.autoSkipMusic : fallback.autoSkipMusic,
-  };
-}
-
-/**
- * Normalizes and clamps persisted or partial user settings to safe ranges.
- */
-export function sanitizeSettings(partial?: Partial<TodayJrSettings> | null): TodayJrSettings {
-  const input = partial ?? {};
-  const globalPace = sanitizePaceSettings(input, DEFAULT_SETTINGS);
-
-  const fallbackSpeed = clamp(
-    typeof input.fallbackSpeed === 'number' && Number.isFinite(input.fallbackSpeed)
-      ? Math.round(input.fallbackSpeed * 20) / 20
-      : DEFAULT_SETTINGS.fallbackSpeed,
-    0.1,
-    3.0,
-  );
-
-  const ignoredMap = new Map<string, IgnoredChannel>();
-  if (Array.isArray(input.ignoredChannels)) {
-    for (const ch of input.ignoredChannels) {
-      if (!ch || typeof ch.id !== 'string' || !ch.id.trim()) continue;
-      const id = ch.id.trim();
-      const name = typeof ch.name === 'string' && ch.name.trim() ? ch.name.trim() : id;
-      const updatedAt =
-        typeof ch.updatedAt === 'number' && Number.isFinite(ch.updatedAt)
-          ? ch.updatedAt
-          : undefined;
-      ignoredMap.set(id, updatedAt !== undefined ? { id, name, updatedAt } : { id, name });
-    }
-  }
-  const ignoredChannels = Array.from(ignoredMap.values());
-
-  const overrideMap = new Map<string, ChannelOverride>();
-  if (Array.isArray(input.channelOverrides)) {
-    for (const ch of input.channelOverrides) {
-      if (!ch || typeof ch.id !== 'string' || !ch.id.trim()) continue;
-      const id = ch.id.trim();
-      if (ignoredMap.has(id)) continue;
-      const name = typeof ch.name === 'string' && ch.name.trim() ? ch.name.trim() : id;
-      const updatedAt =
-        typeof ch.updatedAt === 'number' && Number.isFinite(ch.updatedAt)
-          ? ch.updatedAt
-          : undefined;
-      overrideMap.set(id, {
-        id,
-        name,
-        ...(updatedAt !== undefined ? { updatedAt } : {}),
-        ...sanitizePaceSettings(ch, globalPace),
-      });
-    }
-  }
-
-  return {
-    schemaVersion:
-      typeof input.schemaVersion === 'number' && Number.isFinite(input.schemaVersion)
-        ? Math.max(1, Math.round(input.schemaVersion))
-        : SETTINGS_SCHEMA_VERSION,
-    enabled: typeof input.enabled === 'boolean' ? input.enabled : DEFAULT_SETTINGS.enabled,
-    ...globalPace,
-    showToolbarBadge:
-      typeof input.showToolbarBadge === 'boolean'
-        ? input.showToolbarBadge
-        : DEFAULT_SETTINGS.showToolbarBadge,
-    showPlayerTimeLeft:
-      typeof input.showPlayerTimeLeft === 'boolean'
-        ? input.showPlayerTimeLeft
-        : DEFAULT_SETTINGS.showPlayerTimeLeft,
-    showGenericFloatingBadge:
-      typeof input.showGenericFloatingBadge === 'boolean'
-        ? input.showGenericFloatingBadge
-        : DEFAULT_SETTINGS.showGenericFloatingBadge,
-    fallbackSpeed,
-    responsiveness: isPaceResponsiveness(input.responsiveness)
-      ? input.responsiveness
-      : DEFAULT_SETTINGS.responsiveness,
-    rewindOnResume:
-      typeof input.rewindOnResume === 'boolean'
-        ? input.rewindOnResume
-        : DEFAULT_SETTINGS.rewindOnResume,
-    recapBackSec: Math.round(
-      clamp(
-        typeof input.recapBackSec === 'number' && Number.isFinite(input.recapBackSec)
-          ? input.recapBackSec
-          : DEFAULT_SETTINGS.recapBackSec,
-        2,
-        15,
-      ),
-    ),
-    recapSpeed: clamp(
-      typeof input.recapSpeed === 'number' && Number.isFinite(input.recapSpeed)
-        ? Math.round(input.recapSpeed * 20) / 20
-        : DEFAULT_SETTINGS.recapSpeed,
-      0.5,
-      1.25,
-    ),
-    discountFillers:
-      typeof input.discountFillers === 'boolean'
-        ? input.discountFillers
-        : DEFAULT_SETTINGS.discountFillers,
-    easeTechnicalDensity:
-      typeof input.easeTechnicalDensity === 'boolean'
-        ? input.easeTechnicalDensity
-        : DEFAULT_SETTINGS.easeTechnicalDensity,
-    categoryRules: sanitizeCategoryRules(input.categoryRules, globalPace.targetWpm),
-    ignoredChannels,
-    channelOverrides: Array.from(overrideMap.values()),
-  };
-}

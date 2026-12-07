@@ -209,12 +209,14 @@ export function setChannelControlMode(
 }
 
 /**
- * Applies a pace-settings patch either to the active custom channel override or to global settings.
+ * Applies a pace-settings patch to an active custom channel override, an active custom category
+ * rule (`targetWpm`), or global settings.
  */
 export function updateScopedPaceSettings(
   settings: TodayJrSettings,
   channelId: string | null | undefined,
   patch: Partial<ChannelPaceSettings>,
+  activeCategory?: string | null,
 ): TodayJrSettings {
   const id = channelId?.trim();
   if (id && getChannelMode(settings, id) === 'custom') {
@@ -225,6 +227,24 @@ export function updateScopedPaceSettings(
     return sanitizeSettings({
       ...settings,
       channelOverrides: nextOverrides,
+    });
+  }
+
+  const catRule = findCategoryRule(settings, activeCategory);
+  if (catRule?.mode === 'custom' && typeof patch.targetWpm === 'number') {
+    const { targetWpm, ...restPatch } = patch;
+    const updatedCategorySettings = setCategoryRule(
+      settings,
+      catRule.category,
+      'custom',
+      targetWpm,
+    );
+    if (Object.keys(restPatch).length === 0) {
+      return updatedCategorySettings;
+    }
+    return sanitizeSettings({
+      ...updatedCategorySettings,
+      ...restPatch,
     });
   }
 

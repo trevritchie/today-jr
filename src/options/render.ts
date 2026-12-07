@@ -1,4 +1,9 @@
-import { ChannelOverride, TodayJrSettings, YOUTUBE_CATEGORIES } from '../core/types';
+import {
+  ChannelOverride,
+  SETTING_BOUNDS,
+  TodayJrSettings,
+  YOUTUBE_CATEGORIES,
+} from '../core/types';
 import { describeResponsiveness, sliderFillPercent } from '../core/ui-helpers';
 import { OptionsElements } from './dom';
 
@@ -47,9 +52,12 @@ function createActionButton(
 
 export function renderAdvancedControls(els: OptionsElements, settings: TodayJrSettings): void {
   const fb = settings.fallbackSpeed;
+  els.fallbackSpeedRange.min = String(SETTING_BOUNDS.fallbackSpeed.min);
+  els.fallbackSpeedRange.max = String(SETTING_BOUNDS.fallbackSpeed.max);
   els.fallbackSpeedRange.value = String(fb);
   els.fallbackSpeedReadout.textContent = `${fb.toFixed(2)}×`;
-  const fbFrac = sliderFillPercent(fb, 0.5, 2.5) / 100;
+  const fbFrac =
+    sliderFillPercent(fb, SETTING_BOUNDS.fallbackSpeed.min, SETTING_BOUNDS.fallbackSpeed.max) / 100;
   els.fallbackSpeedRange.style.setProperty('--fill-frac', String(fbFrac));
   els.resetFallbackBtn.hidden = Math.abs(fb - 1.0) < 0.01;
 

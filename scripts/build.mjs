@@ -123,6 +123,7 @@ async function buildExtension() {
         legalComments: 'none',
         define: {
           __DEV__: isDev ? 'true' : 'false',
+          __APP_VERSION__: JSON.stringify(pkg.version),
         },
       }),
     ),

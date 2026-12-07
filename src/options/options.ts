@@ -5,14 +5,24 @@ import {
   setChannelControlMode,
   updateScopedPaceSettings,
 } from '../core/channel-settings';
-import { createSettingsBackup, parseSettingsBackup } from '../core/settings-backup';
+import {
+  createSettingsBackup,
+  MAX_BACKUP_BYTES,
+  parseSettingsBackup,
+} from '../core/settings-backup';
 import {
   DEFAULT_SETTINGS,
   PaceResponsiveness,
   RuntimeMessage,
   TodayJrSettings,
 } from '../core/types';
-import { getExt, openShortcutSettings, requestOriginPermission } from '../shared/browser-api';
+import {
+  getExt,
+  openShortcutSettings,
+  requestOriginPermission,
+  requestOriginPermissions,
+} from '../shared/browser-api';
+import { getAppVersion } from '../shared/app-version';
 import { createSettingsWriter, loadSettings, onSettingsChanged } from '../shared/settings-store';
 import { getGrantedGenericOrigins, normalizeUserSiteInput } from '../shared/site-permissions';
 import { getOptionsElements } from './dom';
@@ -148,12 +158,7 @@ async function revokeGrantedSite(originPattern: string): Promise<void> {
 }
 
 function handleExportSettings(): void {
-  let version = '1.2.0';
-  try {
-    version = getExt().runtime.getManifest?.().version ?? version;
-  } catch {
-    // Keep fallback version
-  }
+  const version = getAppVersion();
   const envelope = createSettingsBackup(currentSettings, grantedOrigins, version);
   const json = JSON.stringify(envelope, null, 2) + '\n';
   const blob = new Blob([json], { type: 'application/json' });
@@ -177,6 +182,10 @@ function handleExportSettings(): void {
 }
 
 async function handleImportFile(file: File): Promise<void> {
+  if (file.size > MAX_BACKUP_BYTES) {
+    setBackupStatus({ tone: 'error', message: 'Backup file exceeds the 1 MB maximum size.' });
+    return;
+  }
   try {
     const text = await file.text();
     const parsed = parseSettingsBackup(text);
@@ -347,24 +356,20 @@ function wireEventListeners(): void {
   els.grantImportedSitesBtn.addEventListener('click', () => {
     if (pendingImportOrigins.length === 0) return;
     const origins = [...pendingImportOrigins];
-    const reqFn = getExt().permissions?.request;
-    if (typeof reqFn !== 'function') return;
 
-    // Request synchronously inside click gesture
-    const reqPromise = reqFn({ origins });
+    // Call requestOriginPermissions synchronously inside click gesture to preserve user activation
+    const reqPromise = requestOriginPermissions(origins);
     void (async () => {
       try {
         const granted = await reqPromise;
         if (granted) {
-          for (const originPattern of origins) {
-            try {
-              await getExt().runtime.sendMessage({
-                type: 'TJ_SYNC_SITE_SCRIPTS',
-                originPattern,
-              } satisfies RuntimeMessage);
-            } catch {
-              // Ignore if worker inactive
-            }
+          try {
+            await getExt().runtime.sendMessage({
+              type: 'TJ_SYNC_SITE_SCRIPTS',
+              originPatterns: origins,
+            } satisfies RuntimeMessage);
+          } catch {
+            // Ignore if worker inactive
           }
         }
       } catch {
@@ -434,14 +439,7 @@ function wireEventListeners(): void {
 }
 
 async function initOptions(): Promise<void> {
-  try {
-    const version = getExt().runtime.getManifest?.().version;
-    if (version) {
-      els.versionBadge.textContent = `v${version}`;
-    }
-  } catch {
-    // Keep default badge
-  }
+  els.versionBadge.textContent = `v${getAppVersion()}`;
 
   try {
     const [loadedSettings, sites] = await Promise.all([loadSettings(), getGrantedGenericOrigins()]);

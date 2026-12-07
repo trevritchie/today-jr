@@ -1,16 +1,22 @@
-export const YOUTUBE_ORIGIN = 'https://www.youtube.com';
-export const YOUTUBE_ORIGIN_PATTERN = `${YOUTUBE_ORIGIN}/*`;
-export const YOUTUBE_NOCOOKIE_ORIGIN = 'https://www.youtube-nocookie.com';
-export const YOUTUBE_NOCOOKIE_ORIGIN_PATTERN = `${YOUTUBE_NOCOOKIE_ORIGIN}/*`;
-export const YOUTUBE_ORIGINS = [YOUTUBE_ORIGIN, YOUTUBE_NOCOOKIE_ORIGIN] as const;
-export const YOUTUBE_ORIGIN_PATTERNS = [
-  YOUTUBE_ORIGIN_PATTERN,
+import {
+  isYouTubeOrigin,
+  YOUTUBE_NOCOOKIE_ORIGIN,
   YOUTUBE_NOCOOKIE_ORIGIN_PATTERN,
-] as const;
+  YOUTUBE_ORIGIN,
+  YOUTUBE_ORIGIN_PATTERN,
+  YOUTUBE_ORIGIN_PATTERNS,
+  YOUTUBE_ORIGINS,
+} from '../core/origin-patterns';
 
-export function isYouTubeOrigin(origin: string): boolean {
-  return origin === YOUTUBE_ORIGIN || origin === YOUTUBE_NOCOOKIE_ORIGIN;
-}
+export {
+  isYouTubeOrigin,
+  YOUTUBE_NOCOOKIE_ORIGIN,
+  YOUTUBE_NOCOOKIE_ORIGIN_PATTERN,
+  YOUTUBE_ORIGIN,
+  YOUTUBE_ORIGIN_PATTERN,
+  YOUTUBE_ORIGIN_PATTERNS,
+  YOUTUBE_ORIGINS,
+};
 
 export interface ExtCommandsApi {
   getAll?: () => Promise<chrome.commands.Command[]>;
@@ -104,18 +110,28 @@ export async function hasOriginPermission(
 }
 
 /**
- * Requests host permission for a given origin pattern; must be called inside a user gesture.
+ * Requests host permissions for multiple origin patterns directly on `permissions` inside a gesture.
  */
-export async function requestOriginPermission(originPattern: string): Promise<boolean> {
+export async function requestOriginPermissions(
+  originPatterns: readonly string[],
+): Promise<boolean> {
+  if (originPatterns.length === 0) return false;
   try {
     const ext = getExt();
     if (typeof ext.permissions?.request !== 'function') {
       return false;
     }
-    return Boolean(await ext.permissions.request({ origins: [originPattern] }));
+    return Boolean(await ext.permissions.request({ origins: [...originPatterns] }));
   } catch {
     return false;
   }
+}
+
+/**
+ * Requests host permission for a given origin pattern; must be called inside a user gesture.
+ */
+export async function requestOriginPermission(originPattern: string): Promise<boolean> {
+  return requestOriginPermissions([originPattern]);
 }
 
 /**
@@ -134,15 +150,23 @@ export async function removeOriginPermission(originPattern: string): Promise<boo
 }
 
 /**
- * Checks whether YouTube site access (`https://www.youtube.com/*`) is currently granted.
+ * Checks whether YouTube site access (`youtube.com` + `youtube-nocookie.com`) is currently granted.
  */
 export async function hasYouTubeHostPermission(): Promise<boolean> {
-  return hasOriginPermission(YOUTUBE_ORIGIN_PATTERN, true);
+  try {
+    const ext = getExt();
+    if (typeof ext.permissions?.contains !== 'function') {
+      return true;
+    }
+    return Boolean(await ext.permissions.contains({ origins: [...YOUTUBE_ORIGIN_PATTERNS] }));
+  } catch {
+    return true;
+  }
 }
 
 /**
- * Requests YouTube site access (`https://www.youtube.com/*`); must be called inside a user gesture.
+ * Requests YouTube site access (`youtube.com` + `youtube-nocookie.com`); must run in a gesture.
  */
 export async function requestYouTubeHostPermission(): Promise<boolean> {
-  return requestOriginPermission(YOUTUBE_ORIGIN_PATTERN);
+  return requestOriginPermissions(YOUTUBE_ORIGIN_PATTERNS);
 }

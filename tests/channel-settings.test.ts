@@ -165,4 +165,35 @@ describe('channel-settings', () => {
       { category: 'Education', mode: 'custom', targetWpm: 205 },
     ]);
   });
+
+  it('updates active custom category WPM in global channel mode without overwriting global targetWpm', () => {
+    const base = setCategoryRule(
+      { ...DEFAULT_SETTINGS, targetWpm: 190, silenceMode: 'natural' },
+      'Education',
+      'custom',
+      240,
+    );
+
+    const afterWpmEdit = updateScopedPaceSettings(
+      base,
+      'UC_GLOBAL_CHANNEL',
+      { targetWpm: 255 },
+      'Education',
+    );
+    expect(afterWpmEdit.targetWpm).toBe(190);
+    expect(findCategoryRule(afterWpmEdit, 'Education')?.targetWpm).toBe(255);
+    expect(resolveEffectiveSettings(afterWpmEdit, 'UC_GLOBAL_CHANNEL', 'Education').targetWpm).toBe(
+      255,
+    );
+
+    // Non-WPM adjustments still apply to global settings
+    const afterModeEdit = updateScopedPaceSettings(
+      afterWpmEdit,
+      'UC_GLOBAL_CHANNEL',
+      { silenceMode: 'boost' },
+      'Education',
+    );
+    expect(afterModeEdit.silenceMode).toBe('boost');
+    expect(findCategoryRule(afterModeEdit, 'Education')?.targetWpm).toBe(255);
+  });
 });

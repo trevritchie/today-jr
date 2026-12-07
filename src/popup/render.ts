@@ -1,5 +1,6 @@
 import {
   describeChannelMode,
+  findCategoryRule,
   getChannelMode,
   resolveEffectiveSettings,
 } from '../core/channel-settings';
@@ -77,11 +78,15 @@ export function renderSettingsView(
   currentSettings: TodayJrSettings,
   activeChannel: ScopeTarget | null,
   activeSiteContext: ActiveSiteContext | null,
+  activeCategory?: string | null,
 ): void {
   const channelMode = activeChannel ? getChannelMode(currentSettings, activeChannel.id) : 'global';
+  const catRule =
+    channelMode === 'global' ? findCategoryRule(currentSettings, activeCategory) : null;
+  const isCustomCategory = catRule?.mode === 'custom';
   const displayed =
-    activeChannel && channelMode === 'custom'
-      ? resolveEffectiveSettings(currentSettings, activeChannel.id)
+    (activeChannel && channelMode === 'custom') || isCustomCategory
+      ? resolveEffectiveSettings(currentSettings, activeChannel?.id, activeCategory)
       : currentSettings;
 
   els.appRoot.dataset.enabled = currentSettings.enabled ? 'true' : 'false';
@@ -92,6 +97,9 @@ export function renderSettingsView(
   if (activeChannel && channelMode === 'custom') {
     els.channelScopeBanner.hidden = false;
     els.channelScopeLabel.textContent = `Editing ${activeChannel.name}`;
+  } else if (isCustomCategory && catRule) {
+    els.channelScopeBanner.hidden = false;
+    els.channelScopeLabel.textContent = `Editing ${catRule.category} category`;
   } else {
     els.channelScopeBanner.hidden = true;
   }
@@ -298,8 +306,8 @@ export function renderTelemetryView(
 
   els.manualOverrideBar.hidden = telemetry.status !== 'manual_override';
 
-  if (channelChanged) {
-    renderSettingsView(els, currentSettings, nextChannel, activeSiteContext);
+  if (channelChanged || telemetry.category) {
+    renderSettingsView(els, currentSettings, nextChannel, activeSiteContext, telemetry.category);
   }
   if (
     nextChannel &&

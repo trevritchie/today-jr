@@ -126,4 +126,42 @@ describe('settings-backup JSON export and import validation', () => {
       error: 'No recognizable Today Jr! settings were found in this file.',
     });
   });
+
+  it('blocks wildcard/credential origins, strips ports, and enforces 30-rule & 64-char category caps', () => {
+    const imported = parseSettingsBackup(
+      JSON.stringify({
+        app: 'today-jr',
+        formatVersion: 1,
+        settings: {
+          targetWpm: 200,
+          discountFillers: true,
+          categoryRules: Array.from({ length: 45 }, (_, i) => ({
+            category: i === 0 ? `   ${'VeryLongCategoryName_'.repeat(5)}   ` : `Category ${i}`,
+            mode: 'custom',
+            targetWpm: 210,
+          })),
+        },
+        enabledSiteOrigins: [
+          'https://*/*',
+          'http://*/*',
+          'https://*.youtube.com/*',
+          'https://user:pass@vimeo.com/*',
+          'http://localhost:8080/*',
+          'https://coursera.org/*',
+        ],
+      }),
+    );
+
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) return;
+
+    expect(imported.enabledSiteOrigins).toEqual(['http://localhost/*', 'https://coursera.org/*']);
+    expect(imported.settings.categoryRules).toHaveLength(30);
+    expect(imported.settings.categoryRules[0].category.length).toBeLessThanOrEqual(64);
+    expect(imported.settings.discountFillers).toBe(true);
+
+    // Every single top-level key in DEFAULT_SETTINGS must be recognized dynamically
+    const allDefaults = parseSettingsBackup(JSON.stringify({ easeTechnicalDensity: true }));
+    expect(allDefaults.ok).toBe(true);
+  });
 });

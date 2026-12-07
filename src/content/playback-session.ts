@@ -719,9 +719,14 @@ export class PlaybackSession {
     this.videoTargetWpmOverride = null;
     this.fitClamped = null;
     this.persistSettings(
-      updateScopedPaceSettings(this.settings, this.hooks.getScopeId(), {
-        targetWpm: Math.max(80, Math.min(450, Math.round(nextWpm))),
-      }),
+      updateScopedPaceSettings(
+        this.settings,
+        this.hooks.getScopeId(),
+        {
+          targetWpm: Math.max(80, Math.min(450, Math.round(nextWpm))),
+        },
+        this.hooks.getCategory?.(),
+      ),
       immediate,
     );
     if (toastText) this.emitToast(toastText);

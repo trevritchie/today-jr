@@ -8,6 +8,7 @@ import {
 } from '../core/types';
 import { getExt } from './browser-api';
 import { debug } from './log';
+import { createStorageChangeSubscription } from './storage-sync';
 
 export const SYNC_KEY = 'todayJrSettings';
 export const LOCAL_RULES_KEY = 'todayJrChannelRules';
@@ -332,35 +333,11 @@ export function createSettingsWriter(options: SettingsWriterOptions = {}): Setti
  * Subscribes to changes in either `sync` or `local` settings keys and returns an unsubscribe callback.
  */
 export function onSettingsChanged(callback: (settings: TodayJrSettings) => void): () => void {
-  let active = true;
-  let seq = 0;
-
-  const listener = (
-    changes: Record<string, chrome.storage.StorageChange>,
-    areaName: string,
-  ): void => {
-    if (!active) return;
-    const relevant =
+  return createStorageChangeSubscription(
+    (changes, areaName) =>
       (areaName === 'sync' && Boolean(changes[SYNC_KEY])) ||
-      (areaName === 'local' && Boolean(changes[LOCAL_RULES_KEY]));
-    if (!relevant) return;
-
-    const mySeq = ++seq;
-    void (async () => {
-      const merged = await loadSettings();
-      if (!active || mySeq !== seq) return;
-      callback(merged);
-    })();
-  };
-
-  const storage = getExt().storage;
-  storage.onChanged.addListener(listener);
-  return () => {
-    active = false;
-    try {
-      storage.onChanged.removeListener(listener);
-    } catch {
-      // Context invalidated
-    }
-  };
+      (areaName === 'local' && Boolean(changes[LOCAL_RULES_KEY])),
+    loadSettings,
+    callback,
+  );
 }

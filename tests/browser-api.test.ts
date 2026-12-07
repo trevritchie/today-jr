@@ -6,10 +6,13 @@ import {
   isYouTubeOrigin,
   openOptionsPage,
   openShortcutSettings,
+  requestOriginPermissions,
   requestYouTubeHostPermission,
   YOUTUBE_NOCOOKIE_ORIGIN,
+  YOUTUBE_NOCOOKIE_ORIGIN_PATTERN,
   YOUTUBE_ORIGIN,
   YOUTUBE_ORIGIN_PATTERN,
+  YOUTUBE_ORIGIN_PATTERNS,
 } from '../src/shared/browser-api';
 
 describe('browser-api cross-browser adapter', () => {
@@ -86,20 +89,44 @@ describe('browser-api cross-browser adapter', () => {
     expect(tabsCreateSpy).toHaveBeenCalledWith({ url: 'chrome://extensions/shortcuts' });
   });
 
-  it('checks and requests YouTube host permission cleanly with graceful fallbacks', async () => {
-    const contains = vi.fn().mockResolvedValue(false);
-    const request = vi.fn().mockResolvedValue(true);
+  it('checks and requests both YouTube origins cleanly while preserving permissions receiver binding', async () => {
+    const permissionsObj = {
+      contains: vi.fn(async function (this: unknown) {
+        if (this !== permissionsObj) throw new TypeError('Illegal invocation');
+        return false;
+      }),
+      request: vi.fn(async function (this: unknown) {
+        if (this !== permissionsObj) throw new TypeError('Illegal invocation');
+        return true;
+      }),
+    };
 
-    scope.browser = { permissions: { contains, request } };
+    scope.browser = { permissions: permissionsObj };
     expect(await hasYouTubeHostPermission()).toBe(false);
-    expect(contains).toHaveBeenCalledWith({ origins: [YOUTUBE_ORIGIN_PATTERN] });
+    expect(permissionsObj.contains).toHaveBeenCalledWith({
+      origins: [...YOUTUBE_ORIGIN_PATTERNS],
+    });
 
     expect(await requestYouTubeHostPermission()).toBe(true);
-    expect(request).toHaveBeenCalledWith({ origins: [YOUTUBE_ORIGIN_PATTERN] });
+    expect(permissionsObj.request).toHaveBeenCalledWith({
+      origins: [...YOUTUBE_ORIGIN_PATTERNS],
+    });
+
+    expect(await requestOriginPermissions(['https://vimeo.com/*', 'https://coursera.org/*'])).toBe(
+      true,
+    );
+    expect(permissionsObj.request).toHaveBeenCalledWith({
+      origins: ['https://vimeo.com/*', 'https://coursera.org/*'],
+    });
+    expect(await requestOriginPermissions([])).toBe(false);
 
     scope.browser = {};
     expect(await hasYouTubeHostPermission()).toBe(true);
     expect(await requestYouTubeHostPermission()).toBe(false);
+
+    // Keep unused constants referenced cleanly if needed
+    expect(YOUTUBE_ORIGIN_PATTERN).toContain(YOUTUBE_ORIGIN);
+    expect(YOUTUBE_NOCOOKIE_ORIGIN_PATTERN).toContain(YOUTUBE_NOCOOKIE_ORIGIN);
   });
 
   it('recognizes both youtube.com and youtube-nocookie.com origins and opens Options cleanly', async () => {

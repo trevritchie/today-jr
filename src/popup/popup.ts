@@ -1,4 +1,7 @@
 import {
+  findCategoryRule,
+  getChannelMode,
+  removeCategoryRule,
   resolveEffectiveSettings,
   setChannelControlMode,
   updateScopedPaceSettings,
@@ -74,11 +77,17 @@ function clearResetConfirmation(): void {
 }
 
 function getDisplayedSettings(): TodayJrSettings {
-  return resolveEffectiveSettings(currentSettings, activeChannel?.id);
+  return resolveEffectiveSettings(currentSettings, activeChannel?.id, lastTelemetry?.category);
 }
 
 function renderSettings(): void {
-  renderSettingsView(els, currentSettings, activeChannel, activeSiteContext);
+  renderSettingsView(
+    els,
+    currentSettings,
+    activeChannel,
+    activeSiteContext,
+    lastTelemetry?.category,
+  );
 }
 
 function renderStats(): void {
@@ -137,7 +146,10 @@ function savePacePatch(patch: Partial<ChannelPaceSettings>, immediate = true): v
       }
     })();
   }
-  saveSettings(updateScopedPaceSettings(currentSettings, activeChannel?.id, patch), immediate);
+  saveSettings(
+    updateScopedPaceSettings(currentSettings, activeChannel?.id, patch, lastTelemetry?.category),
+    immediate,
+  );
 }
 
 async function pollActiveTabTelemetry(): Promise<void> {
@@ -226,10 +238,16 @@ function wireEventListeners(): void {
   });
 
   els.scopeUseGlobalBtn.addEventListener('click', () => {
-    if (!activeChannel) return;
-    saveSettings(
-      setChannelControlMode(currentSettings, activeChannel.id, activeChannel.name, 'global'),
-    );
+    if (activeChannel && getChannelMode(currentSettings, activeChannel.id) === 'custom') {
+      saveSettings(
+        setChannelControlMode(currentSettings, activeChannel.id, activeChannel.name, 'global'),
+      );
+      return;
+    }
+    const activeCat = lastTelemetry?.category;
+    if (activeCat && findCategoryRule(currentSettings, activeCat)?.mode === 'custom') {
+      saveSettings(removeCategoryRule(currentSettings, activeCat));
+    }
   });
 
   els.grantPermissionBtn.addEventListener('click', () => {

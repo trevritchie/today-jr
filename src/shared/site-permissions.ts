@@ -1,108 +1,28 @@
 import {
-  getExt,
-  isYouTubeOrigin,
-  removeOriginPermission,
+  filterGenericOriginPatterns,
+  isYouTubeUrl,
+  normalizeGenericOriginPattern,
+  normalizeSiteOriginPattern,
+  normalizeUserSiteInput,
+  SiteOriginInfo,
   YOUTUBE_ORIGIN_PATTERNS,
-} from './browser-api';
+} from '../core/origin-patterns';
+import { getExt, removeOriginPermission } from './browser-api';
 import { debug } from './log';
+
+export {
+  filterGenericOriginPatterns,
+  isYouTubeUrl,
+  normalizeGenericOriginPattern,
+  normalizeSiteOriginPattern,
+  normalizeUserSiteInput,
+};
+export type { SiteOriginInfo };
 
 export const GENERIC_MAIN_SCRIPT_ID = 'today-jr-generic-main';
 export const GENERIC_ISOLATED_SCRIPT_ID = 'today-jr-generic-isolated';
 export const GENERIC_MAIN_SCRIPT_FILE = 'content/generic-main-world.js';
 export const GENERIC_ISOLATED_SCRIPT_FILE = 'content/generic-isolated-world.js';
-
-export interface SiteOriginInfo {
-  origin: string;
-  originPattern: string;
-  hostname: string;
-  siteKey: string;
-}
-
-const ORIGIN_PATTERN_RE = /^https?:\/\/[^/]+\/\*$/i;
-
-/**
- * Returns true when `rawUrl` points to YouTube Desktop or privacy-enhanced YouTube embeds.
- */
-export function isYouTubeUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    return (
-      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-      isYouTubeOrigin(parsed.origin)
-    );
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Converts an active tab URL into a canonical host origin pattern (`https://host/*`) and
- * per-site key (`site:host`), returning null for non-HTTP(S) pages and built-in YouTube origins.
- */
-export function normalizeSiteOriginPattern(rawUrl: string): SiteOriginInfo | null {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return null;
-    }
-    if (!parsed.hostname) {
-      return null;
-    }
-    if (isYouTubeOrigin(parsed.origin)) {
-      return null;
-    }
-    const hostname = parsed.hostname;
-    return {
-      origin: parsed.origin,
-      originPattern: `${parsed.origin}/*`,
-      hostname,
-      siteKey: `site:${hostname.toLowerCase()}`,
-    };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Normalizes a domain or URL typed by the user in Options (defaulting bare domains to `https://`).
- */
-export function normalizeUserSiteInput(raw: string): SiteOriginInfo | null {
-  const trimmed = raw.trim();
-  if (!trimmed || /\s/.test(trimmed)) {
-    return null;
-  }
-  const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed);
-  const candidate = hasScheme ? trimmed : `https://${trimmed}`;
-  const info = normalizeSiteOriginPattern(candidate);
-  if (!info) {
-    return null;
-  }
-  const host = info.hostname.toLowerCase();
-  if (host !== 'localhost') {
-    if (!host.includes('.') || host.startsWith('.') || host.endsWith('.') || host.includes('..')) {
-      return null;
-    }
-  }
-  return info;
-}
-
-/**
- * Filters a list of origin permission patterns down to deduplicated generic HTTP(S) origins,
- * excluding built-in YouTube origins.
- */
-export function filterGenericOriginPatterns(origins: readonly string[] | undefined): string[] {
-  if (!Array.isArray(origins)) return [];
-  const seen = new Set<string>();
-  const builtInSet = new Set<string>(YOUTUBE_ORIGIN_PATTERNS);
-  for (const raw of origins) {
-    if (typeof raw !== 'string') continue;
-    const trimmed = raw.trim();
-    if (!trimmed || builtInSet.has(trimmed)) continue;
-    if (!ORIGIN_PATTERN_RE.test(trimmed)) continue;
-    seen.add(trimmed);
-  }
-  return Array.from(seen);
-}
 
 /**
  * Lists all user-granted non-YouTube host origin patterns from `permissions.getAll()`.
@@ -274,8 +194,10 @@ export async function teardownGenericTabsForOrigins(origins: readonly string[]):
  * Revokes an optional site origin permission, tears down open tabs, and unregisters scripts.
  */
 export async function revokeSiteAccess(originPattern: string): Promise<boolean> {
-  await teardownGenericTabsForOrigins([originPattern]);
-  const removed = await removeOriginPermission(originPattern);
+  const normalized = normalizeGenericOriginPattern(originPattern);
+  if (!normalized) return false;
+  await teardownGenericTabsForOrigins([normalized]);
+  const removed = await removeOriginPermission(normalized);
   await syncRegisteredGenericScripts();
   return removed;
 }

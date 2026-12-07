@@ -1,6 +1,7 @@
 import { clamp, DailySavingsBucket, LifetimeStats } from '../core/types';
 import { getExt } from './browser-api';
 import { debug } from './log';
+import { createStorageChangeSubscription } from './storage-sync';
 
 export const STATS_KEY = 'todayJrStats';
 export const STATS_SCHEMA_VERSION = 1;
@@ -272,31 +273,9 @@ export async function resetLifetimeStats(nowMs = Date.now()): Promise<LifetimeSt
  * Subscribes to `storage.local` updates for `todayJrStats` with out-of-order protection.
  */
 export function onStatsChanged(callback: (stats: LifetimeStats) => void): () => void {
-  let active = true;
-  let seq = 0;
-
-  const listener = (
-    changes: Record<string, chrome.storage.StorageChange>,
-    areaName: string,
-  ): void => {
-    if (!active || areaName !== 'local' || !changes[STATS_KEY]) return;
-
-    const mySeq = ++seq;
-    void (async () => {
-      const next = await loadLifetimeStats();
-      if (!active || mySeq !== seq) return;
-      callback(next);
-    })();
-  };
-
-  const storage = getExt().storage;
-  storage.onChanged.addListener(listener);
-  return () => {
-    active = false;
-    try {
-      storage.onChanged.removeListener(listener);
-    } catch {
-      // Context invalidated
-    }
-  };
+  return createStorageChangeSubscription(
+    (changes, areaName) => areaName === 'local' && Boolean(changes[STATS_KEY]),
+    loadLifetimeStats,
+    callback,
+  );
 }

@@ -56,7 +56,7 @@ describe('site-permissions URL helpers and dynamic MV3 script registration', () 
     });
     expect(normalizeUserSiteInput('http://localhost:8080/lesson')).toEqual({
       origin: 'http://localhost:8080',
-      originPattern: 'http://localhost:8080/*',
+      originPattern: 'http://localhost/*',
       hostname: 'localhost',
       siteKey: 'site:localhost',
     });
@@ -70,9 +70,13 @@ describe('site-permissions URL helpers and dynamic MV3 script registration', () 
         'https://coursera.org/*',
         'https://coursera.org/*',
         '<all_urls>',
+        'https://*/*',
+        'http://*/*',
+        'https://*.youtube.com/*',
+        'https://user:secret@vimeo.com/*',
         'http://localhost:8080/*',
       ]),
-    ).toEqual(['https://coursera.org/*', 'http://localhost:8080/*']);
+    ).toEqual(['https://coursera.org/*', 'http://localhost/*']);
   });
 
   it('registers, updates, and unregisters dynamic MAIN & ISOLATED scripts as origins change', async () => {
@@ -143,7 +147,11 @@ describe('site-permissions URL helpers and dynamic MV3 script registration', () 
     ]);
     expect(updateContentScripts).toHaveBeenCalledTimes(1);
 
-    // 3. Revoking all generic origins unregisters dynamic scripts cleanly
+    // 3. Revoking built-in YouTube origins is blocked
+    expect(await revokeSiteAccess(YOUTUBE_ORIGIN_PATTERN)).toBe(false);
+    expect(await revokeSiteAccess(YOUTUBE_NOCOOKIE_ORIGIN_PATTERN)).toBe(false);
+
+    // 4. Revoking all generic origins unregisters dynamic scripts cleanly
     grantedOrigins = [YOUTUBE_ORIGIN_PATTERN];
     expect(await revokeSiteAccess('https://vimeo.com/*')).toBe(true);
     expect(unregisterContentScripts).toHaveBeenCalledWith({
