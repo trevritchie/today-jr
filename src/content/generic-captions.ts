@@ -7,8 +7,13 @@ import {
 import { buildTimelineFromRawWords, RawWordInput } from '../core/transcript-parser';
 import { NonSpeechSpan, TranscriptTimeline } from '../core/types';
 
-export const GENERIC_MAIN_SOURCE = 'today-jr-generic-main';
-export const GENERIC_ISOLATED_SOURCE = 'today-jr-generic-isolated';
+import {
+  GENERIC_ISOLATED_SOURCE,
+  GENERIC_MAIN_SOURCE,
+  readBoundedResponseText,
+} from '../shared/cross-world-bridge';
+
+export { GENERIC_ISOLATED_SOURCE, GENERIC_MAIN_SOURCE };
 const MAX_SUBTITLE_TEXT_BYTES = 2_000_000;
 
 function isCaptionOrSubtitleKind(kind: string | undefined): boolean {
@@ -120,21 +125,55 @@ export function findTrackElementSrc(video: HTMLVideoElement): string | null {
 }
 
 /**
- * Fetches a subtitle file safely, falling back from credentialed to anonymous CORS fetch when needed.
+ * Validates that a subtitle resource URL uses a safe web or blob scheme before fetching.
+ */
+export function isAllowedSubtitleUrl(rawUrl: string): boolean {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const baseHref =
+      typeof window !== 'undefined' && window.location?.href
+        ? window.location.href
+        : 'https://localhost/';
+    const parsed = new URL(rawUrl, baseHref);
+    return (
+      parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'blob:'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isSameOriginUrl(rawUrl: string): boolean {
+  if (typeof window === 'undefined' || !window.location?.origin) return false;
+  try {
+    const parsed = new URL(rawUrl, window.location.href);
+    return parsed.origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Fetches a subtitle file safely, restricting schemes and preferring same-origin/anonymous
+ * credentials for cross-origin CDNs.
  */
 export async function fetchSubtitleText(
   url: string,
   signal?: AbortSignal,
 ): Promise<{ text: string; contentType: string } | null> {
-  const modes: RequestCredentials[] = ['include', 'omit'];
+  if (!isAllowedSubtitleUrl(url)) return null;
+
+  const modes: RequestCredentials[] = isSameOriginUrl(url)
+    ? ['include', 'omit']
+    : ['same-origin', 'omit'];
   for (const credentials of modes) {
     if (signal?.aborted) return null;
     try {
       const res = await fetch(url, { credentials, signal });
       if (!res.ok) continue;
       const contentType = res.headers.get('content-type') ?? '';
-      const text = await res.text();
-      if (!text || text.length > MAX_SUBTITLE_TEXT_BYTES) continue;
+      const text = await readBoundedResponseText(res, { maxChars: MAX_SUBTITLE_TEXT_BYTES });
+      if (!text) continue;
       return { text, contentType };
     } catch {
       // Retry next credentials mode if CORS rejects credentials on wildcard origin

@@ -12,30 +12,19 @@ import {
   DurationForecast,
   FitToTimeResult,
   RuntimeMessage,
-  SilenceMode,
   SmartPacingCue,
   TargetTimeClamp,
   TodayJrSettings,
-  TranscriptSearchResult,
   TranscriptTimeline,
   UiTheme,
   VideoTelemetry,
 } from '../core/types';
 import { getExt } from '../shared/browser-api';
 import type { PillCallbacks } from './player-pill-dom';
+import { handleSessionActionMessage, PlaybackSessionActionTarget } from './session-runtime-router';
 
-export interface PlaybackSessionActionTarget {
-  applyFitToTime: (targetRemainingSec: number) => FitToTimeResult | null;
-  clearFitToTime: () => void;
-  searchActiveTranscript: (query: string, maxResults?: number) => TranscriptSearchResult;
-  seekToTranscriptTime: (timeSec: number) => boolean;
-  buildTelemetry: () => VideoTelemetry;
-  toggleEnabledOrResume: () => Promise<void>;
-  adjustTargetWpm: (deltaWpm: number, immediate?: boolean) => Promise<void>;
-  setTargetWpmDirect: (targetWpm: number, immediate?: boolean) => Promise<void>;
-  setSilenceMode: (mode: SilenceMode) => Promise<void>;
-  triggerSlowRecap: () => boolean;
-}
+export { handleSessionActionMessage };
+export type { PlaybackSessionActionTarget };
 
 export function createSessionPillCallbacks(session: PlaybackSessionActionTarget): PillCallbacks {
   return {
@@ -119,46 +108,6 @@ export function buildSlowRecapPlan(params: {
     toastTitle,
     ...(recapSnippet ? { toastOptions: { quote: recapSnippet, durationMs: wallMs } } : {}),
   };
-}
-
-/**
- * Routes Fit-to-Time and Transcript Search runtime messages to an active `PlaybackSession`.
- */
-export function handleSessionActionMessage(
-  session: PlaybackSessionActionTarget,
-  message: RuntimeMessage,
-  sendResponse: (response?: unknown) => void,
-): boolean {
-  if (message.type === 'TJ_FIT_TO_TIME') {
-    const fitResult = session.applyFitToTime(message.targetRemainingSec);
-    sendResponse({
-      ok: Boolean(fitResult),
-      fitResult,
-      telemetry: session.buildTelemetry(),
-    });
-    return true;
-  }
-
-  if (message.type === 'TJ_CLEAR_FIT_TO_TIME') {
-    session.clearFitToTime();
-    sendResponse({ ok: true, telemetry: session.buildTelemetry() });
-    return true;
-  }
-
-  if (message.type === 'TJ_SEARCH_TRANSCRIPT') {
-    sendResponse({
-      result: session.searchActiveTranscript(message.query, message.maxResults),
-    });
-    return true;
-  }
-
-  if (message.type === 'TJ_SEEK_VIDEO') {
-    const ok = session.seekToTranscriptTime(message.timeSec);
-    sendResponse({ ok, telemetry: session.buildTelemetry() });
-    return true;
-  }
-
-  return false;
 }
 
 export interface ForecastCacheState {

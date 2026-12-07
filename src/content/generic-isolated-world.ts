@@ -1,19 +1,25 @@
-import { RuntimeMessage, TranscriptTimeline } from '../core/types';
-import { getExt, isYouTubeOrigin } from '../shared/browser-api';
+import { isYouTubeOrigin } from '../core/origin-patterns';
+import { TranscriptTimeline } from '../core/types';
+import { getExt } from '../shared/browser-api';
+import {
+  canUseSameOriginPostMessage,
+  GENERIC_ISOLATED_SOURCE,
+  GENERIC_MAIN_SOURCE,
+  postCrossWorldRequest,
+  safePostSameOriginMessage,
+} from '../shared/cross-world-bridge';
 import {
   extractTrackTimeline,
   fetchSubtitleText,
   findTrackElementSrc,
-  GENERIC_ISOLATED_SOURCE,
-  GENERIC_MAIN_SOURCE,
+  isAllowedSubtitleUrl,
   mergeSubtitleTimelines,
   parseSubtitleResource,
 } from './generic-captions';
 import { buildGenericVideoKey, getGenericVideoTitle, selectPrimaryVideo } from './generic-video';
 import { PlaybackSession } from './playback-session';
 import { PlayerPill } from './player-pill';
-import { handleSessionActionMessage } from './session-actions';
-import { postCrossWorldRequest } from './youtube-captions';
+import { createSessionRuntimeMessageHandler } from './session-runtime-router';
 
 declare global {
   interface Window {
@@ -25,9 +31,17 @@ function startGenericIsolatedWorld(): void {
   const siteHostname = window.location.hostname;
   const siteId = `site:${siteHostname.toLowerCase()}`;
   const siteOrigin = window.location.origin;
+  const isSubframe = window !== window.top;
+
+  const MAX_CAPTURED_CHUNKS = 2000;
+  const MAX_CAPTURED_TOTAL_WORDS = 80_000;
+  const MAX_CAPTURED_TEXT_CHARS = 2_000_000;
 
   let trackAbort = new AbortController();
+  let attachedTracks = new WeakSet<TextTrack>();
+  let lastTrackSignature = new WeakMap<TextTrack, string>();
   const capturedChunksByUrl = new Map<string, TranscriptTimeline>();
+  let totalCapturedWords = 0;
   let scanTimerId: number | null = null;
   let loadGeneration = 0;
 
@@ -77,7 +91,7 @@ function startGenericIsolatedWorld(): void {
       }
       trackAbort.abort();
       try {
-        getExt().runtime.onMessage.removeListener(handleRuntimeMessage);
+        getExt().runtime.onMessage.removeListener(runtimeMessageHandler);
       } catch {
         // Context already invalidated
       }
@@ -86,6 +100,18 @@ function startGenericIsolatedWorld(): void {
   });
 
   const pill = new PlayerPill(session.createPillCallbacks());
+
+  const hasBoundVideo = () => Boolean(session.getActiveVideoId() && session.getBoundVideo());
+  const runtimeMessageHandler = createSessionRuntimeMessageHandler({
+    session,
+    isSubframe,
+    canReplyImmediateTelemetry: () =>
+      hasBoundVideo() || (!isSubframe && !document.querySelector('iframe')),
+    canHandleTelemetry: () => hasBoundVideo() || !isSubframe,
+    telemetryDelayMs: 40,
+    canHandleActions: hasBoundVideo,
+    supportGenericTeardown: true,
+  });
 
   function applyTimeline(nextTimeline: TranscriptTimeline | null): void {
     if (!nextTimeline || nextTimeline.words.length === 0) return;
@@ -97,29 +123,44 @@ function startGenericIsolatedWorld(): void {
     ) {
       return;
     }
-    session.setTimeline(nextTimeline, true);
+    session.setTimeline(nextTimeline, !session.hasTimeline());
   }
 
   function ingestTrackTimeline(video: HTMLVideoElement, videoKey: string): boolean {
     const { timeline: trackTimeline, track } = extractTrackTimeline(video, videoKey);
     if (track) {
-      track.addEventListener(
-        'cuechange',
-        () => {
-          if (
-            session.isOrphaned() ||
-            session.getBoundVideo() !== video ||
-            session.getActiveVideoId() !== videoKey
-          ) {
-            return;
-          }
-          const updated = extractTrackTimeline(video, videoKey);
-          if (updated.timeline) {
-            applyTimeline(updated.timeline);
-          }
-        },
-        { signal: trackAbort.signal },
-      );
+      if (!attachedTracks.has(track)) {
+        attachedTracks.add(track);
+        track.addEventListener(
+          'cuechange',
+          () => {
+            if (
+              session.isOrphaned() ||
+              session.getBoundVideo() !== video ||
+              session.getActiveVideoId() !== videoKey
+            ) {
+              return;
+            }
+            const cueCount = track.cues?.length ?? 0;
+            const lastCue = cueCount > 0 ? track.cues?.[cueCount - 1] : null;
+            const sig = `${cueCount}:${lastCue ? lastCue.endTime : 0}`;
+            if (lastTrackSignature.get(track) === sig) {
+              return;
+            }
+            lastTrackSignature.set(track, sig);
+            const updated = extractTrackTimeline(video, videoKey);
+            if (updated.timeline) {
+              applyTimeline(updated.timeline);
+            }
+          },
+          { signal: trackAbort.signal },
+        );
+      }
+      if (track.cues) {
+        const cueCount = track.cues.length;
+        const lastCue = cueCount > 0 ? track.cues[cueCount - 1] : null;
+        lastTrackSignature.set(track, `${cueCount}:${lastCue ? lastCue.endTime : 0}`);
+      }
     }
     if (trackTimeline) {
       applyTimeline(trackTimeline);
@@ -137,11 +178,26 @@ function startGenericIsolatedWorld(): void {
     const parsed = parseSubtitleResource(text, contentTypeHint || url, videoKey);
     if (!parsed) return false;
 
-    if (capturedChunksByUrl.size >= 24 && !capturedChunksByUrl.has(url)) {
-      const oldest = capturedChunksByUrl.keys().next().value;
-      if (oldest !== undefined) capturedChunksByUrl.delete(oldest);
+    const existing = capturedChunksByUrl.get(url);
+    if (existing) {
+      totalCapturedWords = Math.max(0, totalCapturedWords - existing.words.length);
+      capturedChunksByUrl.delete(url);
     }
     capturedChunksByUrl.set(url, parsed);
+    totalCapturedWords += parsed.words.length;
+
+    while (
+      capturedChunksByUrl.size > MAX_CAPTURED_CHUNKS ||
+      (capturedChunksByUrl.size > 1 && totalCapturedWords > MAX_CAPTURED_TOTAL_WORDS)
+    ) {
+      const oldestKey = capturedChunksByUrl.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldestChunk = capturedChunksByUrl.get(oldestKey);
+      if (oldestChunk) {
+        totalCapturedWords = Math.max(0, totalCapturedWords - oldestChunk.words.length);
+      }
+      capturedChunksByUrl.delete(oldestKey);
+    }
 
     const merged = mergeSubtitleTimelines(Array.from(capturedChunksByUrl.values()), videoKey);
     if (merged) {
@@ -224,7 +280,10 @@ function startGenericIsolatedWorld(): void {
   function resetTrackState(): void {
     trackAbort.abort();
     trackAbort = new AbortController();
+    attachedTracks = new WeakSet<TextTrack>();
+    lastTrackSignature = new WeakMap<TextTrack, string>();
     capturedChunksByUrl.clear();
+    totalCapturedWords = 0;
   }
 
   function bindToVideo(video: HTMLVideoElement): void {
@@ -237,6 +296,10 @@ function startGenericIsolatedWorld(): void {
 
     const gen = ++loadGeneration;
     resetTrackState();
+    safePostSameOriginMessage({
+      source: GENERIC_ISOLATED_SOURCE,
+      type: 'CLEAR_CAPTURED_SUBTITLES',
+    });
     session.resetVideoState();
     session.bindVideo(video);
     session.setActiveVideoId(nextKey);
@@ -274,88 +337,48 @@ function startGenericIsolatedWorld(): void {
     }, 200);
   }
 
-  function handleRuntimeMessage(
-    message: RuntimeMessage,
-    _sender: chrome.runtime.MessageSender,
-    sendResponse: (response?: unknown) => void,
-  ): boolean {
-    if (session.isOrphaned() || !message || typeof message.type !== 'string') return false;
-
-    if (message.type === 'TJ_TEARDOWN_GENERIC') {
-      session.teardown(true);
-      sendResponse({ ok: true });
-      return false;
-    }
-
-    const hasVideo = Boolean(session.getActiveVideoId() && session.getBoundVideo());
-
-    if (message.type === 'TJ_GET_TELEMETRY') {
-      if (hasVideo) {
-        sendResponse({ telemetry: session.buildTelemetry(), settings: session.getSettings() });
-        return false;
-      }
-      if (window !== window.top) {
-        return false;
-      }
-      if (!document.querySelector('iframe')) {
-        sendResponse({ telemetry: session.buildTelemetry(), settings: session.getSettings() });
-        return false;
-      }
-      window.setTimeout(() => {
-        if (!session.isOrphaned()) {
-          sendResponse({ telemetry: session.buildTelemetry(), settings: session.getSettings() });
-        }
-      }, 40);
-      return true;
-    }
-
-    if (message.type === 'TJ_CLEAR_MANUAL_OVERRIDE') {
-      if (!hasVideo) return false;
-      sendResponse({ telemetry: session.clearManualOverride() });
-      return false;
-    }
-
-    if (message.type === 'TJ_COMMAND') {
-      if (!hasVideo || !session.handleCommand(message.command)) {
-        return false;
-      }
-      sendResponse({ ok: true });
-      return false;
-    }
-
-    if (hasVideo && handleSessionActionMessage(session, message, sendResponse)) {
-      return false;
-    }
-
-    return false;
-  }
-
   async function init(): Promise<void> {
     const ready = await session.init();
     if (!ready) return;
 
     const signal = session.getSignal();
-    getExt().runtime.onMessage.addListener(handleRuntimeMessage);
+    getExt().runtime.onMessage.addListener(runtimeMessageHandler);
 
     window.addEventListener(
       'message',
       (event: MessageEvent) => {
         if (
           session.isOrphaned() ||
+          !canUseSameOriginPostMessage() ||
           event.source !== window ||
           event.origin !== window.location.origin
         ) {
           return;
         }
         const data = event.data as
-          | { source?: string; type?: string; url?: string; contentType?: string; text?: string }
+          | {
+              source?: unknown;
+              type?: unknown;
+              url?: unknown;
+              contentType?: unknown;
+              text?: unknown;
+            }
           | undefined;
         if (!data || data.source !== GENERIC_MAIN_SOURCE || data.type !== 'SUBTITLE_CAPTURED') {
           return;
         }
-        if (!data.url || typeof data.text !== 'string') return;
+        if (
+          typeof data.url !== 'string' ||
+          typeof data.text !== 'string' ||
+          data.text.length === 0 ||
+          data.text.length > MAX_CAPTURED_TEXT_CHARS ||
+          !isAllowedSubtitleUrl(data.url)
+        ) {
+          return;
+        }
+        const contentType = typeof data.contentType === 'string' ? data.contentType : '';
         const videoKey = session.getActiveVideoId() ?? window.location.pathname;
-        recordChunkAndMerge(data.url, data.text, data.contentType || data.url, videoKey);
+        recordChunkAndMerge(data.url, data.text, contentType || data.url, videoKey);
       },
       { signal },
     );
@@ -403,7 +426,11 @@ function startGenericIsolatedWorld(): void {
   void init();
 }
 
-if (!isYouTubeOrigin(window.location.origin) && !window.__todayJrGenericIsolatedInstalled) {
+if (
+  canUseSameOriginPostMessage() &&
+  !isYouTubeOrigin(window.location.origin) &&
+  !window.__todayJrGenericIsolatedInstalled
+) {
   window.__todayJrGenericIsolatedInstalled = true;
   startGenericIsolatedWorld();
 }

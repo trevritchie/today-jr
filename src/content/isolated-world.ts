@@ -1,10 +1,11 @@
 import { parseJson3Transcript } from '../core/transcript-parser';
-import { MainWorldVideoMeta, RuntimeMessage } from '../core/types';
+import { MainWorldVideoMeta } from '../core/types';
 import { getExt } from '../shared/browser-api';
+import { canUseSameOriginPostMessage, MAIN_SOURCE } from '../shared/cross-world-bridge';
 import { PlaybackBypassState, PlaybackSession } from './playback-session';
 import { PlayerPill } from './player-pill';
-import { handleSessionActionMessage } from './session-actions';
-import { loadCaptionsWithFallback, MAIN_SOURCE, queryMetaWithRetries } from './youtube-captions';
+import { createSessionRuntimeMessageHandler } from './session-runtime-router';
+import { loadCaptionsWithFallback, queryMetaWithRetries } from './youtube-captions';
 import {
   detectYouTubeTheme,
   getWatchVideoId,
@@ -87,7 +88,9 @@ function startYouTubeIsolatedWorld(): void {
     onTeardown: () => {
       delete window.__todayJrIsolatedInstalled;
       try {
-        getExt().runtime.onMessage.removeListener(handleRuntimeMessage);
+        if (runtimeMessageHandler) {
+          getExt().runtime.onMessage.removeListener(runtimeMessageHandler);
+        }
       } catch {
         // Context already invalidated
       }
@@ -96,6 +99,20 @@ function startYouTubeIsolatedWorld(): void {
   });
 
   const pill = new PlayerPill(session.createPillCallbacks());
+
+  const hasLoadedEmbed = () =>
+    Boolean(
+      session.getActiveVideoId() && session.getBoundVideo() && (hadEmbedPlayback || embedActivated),
+    );
+
+  const runtimeMessageHandler = createSessionRuntimeMessageHandler({
+    session,
+    isSubframe,
+    canReplyImmediateTelemetry: () => !isSubframe || session.hasActivePlayback(),
+    canHandleTelemetry: () => !isSubframe || hasLoadedEmbed(),
+    telemetryDelayMs: 20,
+    canHandleActions: () => !isSubframe || hasLoadedEmbed(),
+  });
 
   function bindYouTubeVideo(): HTMLVideoElement | null {
     const video = document.querySelector(
@@ -193,64 +210,16 @@ function startYouTubeIsolatedWorld(): void {
     }
   }
 
-  function handleRuntimeMessage(
-    message: RuntimeMessage,
-    _sender: chrome.runtime.MessageSender,
-    sendResponse: (response?: unknown) => void,
-  ): boolean {
-    if (session.isOrphaned() || !message || typeof message.type !== 'string') return false;
-
-    const hasLoadedEmbed = Boolean(
-      session.getActiveVideoId() && session.getBoundVideo() && (hadEmbedPlayback || embedActivated),
-    );
-
-    if (message.type === 'TJ_GET_TELEMETRY') {
-      if (!isSubframe || session.hasActivePlayback()) {
-        sendResponse({ telemetry: session.buildTelemetry(), settings: session.getSettings() });
-        return false;
-      }
-      if (!hasLoadedEmbed) {
-        return false;
-      }
-      window.setTimeout(() => {
-        if (!session.isOrphaned()) {
-          sendResponse({ telemetry: session.buildTelemetry(), settings: session.getSettings() });
-        }
-      }, 20);
-      return true;
-    }
-
-    if (isSubframe && !hasLoadedEmbed) {
-      return false;
-    }
-
-    if (message.type === 'TJ_CLEAR_MANUAL_OVERRIDE') {
-      sendResponse({ telemetry: session.clearManualOverride() });
-      return false;
-    }
-
-    if (message.type === 'TJ_COMMAND') {
-      session.handleCommand(message.command);
-      sendResponse({ ok: true });
-      return false;
-    }
-
-    if (handleSessionActionMessage(session, message, sendResponse)) {
-      return false;
-    }
-
-    return false;
-  }
-
   function registerNavigationListeners(): void {
     const signal = session.getSignal();
-    getExt().runtime.onMessage.addListener(handleRuntimeMessage);
+    getExt().runtime.onMessage.addListener(runtimeMessageHandler);
 
     window.addEventListener(
       'message',
       (event: MessageEvent) => {
         if (
           session.isOrphaned() ||
+          !canUseSameOriginPostMessage() ||
           event.source !== window ||
           event.origin !== window.location.origin
         ) {
@@ -317,7 +286,7 @@ function startYouTubeIsolatedWorld(): void {
   void bootstrap();
 }
 
-if (!window.__todayJrIsolatedInstalled) {
+if (canUseSameOriginPostMessage() && !window.__todayJrIsolatedInstalled) {
   window.__todayJrIsolatedInstalled = true;
   startYouTubeIsolatedWorld();
 }

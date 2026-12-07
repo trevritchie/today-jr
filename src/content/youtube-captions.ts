@@ -1,8 +1,15 @@
+import { isYouTubeOrigin } from '../core/origin-patterns';
 import { parseJson3Transcript } from '../core/transcript-parser';
 import { CaptionTrackInfo, MainWorldVideoMeta, TranscriptTimeline } from '../core/types';
+import {
+  ISOLATED_SOURCE,
+  MAIN_SOURCE,
+  postCrossWorldRequest,
+  readBoundedResponseText,
+} from '../shared/cross-world-bridge';
 
-export const MAIN_SOURCE = 'today-jr-main';
-export const ISOLATED_SOURCE = 'today-jr-isolated';
+export { ISOLATED_SOURCE, MAIN_SOURCE, postCrossWorldRequest };
+const MAX_TIMEDTEXT_CHARS = 5_000_000;
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.resolve();
@@ -16,64 +23,6 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
       resolve();
     }, ms);
     signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-/**
- * Sends a correlated message across isolated/main worlds and awaits the matching reply or timeout/abort.
- */
-export function postCrossWorldRequest<T>(
-  mainSource: string,
-  isolatedSource: string,
-  requestType: string,
-  responseType: string,
-  payload: Record<string, unknown>,
-  timeoutMs = 2500,
-  signal?: AbortSignal,
-): Promise<T | null> {
-  if (signal?.aborted) return Promise.resolve(null);
-
-  return new Promise((resolve) => {
-    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    let settled = false;
-
-    const finish = (value: T | null) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      window.removeEventListener('message', onMsg);
-      signal?.removeEventListener('abort', onAbort);
-      resolve(value);
-    };
-
-    const onAbort = () => finish(null);
-    const timer = window.setTimeout(() => finish(null), timeoutMs);
-
-    function onMsg(event: MessageEvent): void {
-      if (event.source !== window || event.origin !== window.location.origin) return;
-      const data = event.data as { source?: string; type?: string; requestId?: string } | undefined;
-      if (
-        !data ||
-        data.source !== mainSource ||
-        data.type !== responseType ||
-        data.requestId !== requestId
-      ) {
-        return;
-      }
-      finish(data as T);
-    }
-
-    signal?.addEventListener('abort', onAbort, { once: true });
-    window.addEventListener('message', onMsg);
-    window.postMessage(
-      {
-        source: isolatedSource,
-        type: requestType,
-        requestId,
-        ...payload,
-      },
-      window.location.origin,
-    );
   });
 }
 
@@ -169,12 +118,28 @@ export function pickBestCaptionTrack(
   return tracks.find((t) => t.kind === 'asr') ?? tracks[0];
 }
 
+/**
+ * Returns true only for HTTPS timedtext URLs hosted on `www.youtube.com` or `www.youtube-nocookie.com`.
+ */
+export function isAllowedYouTubeTimedTextUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl, getDefaultTimedTextOrigin());
+    return parsed.protocol === 'https:' && isYouTubeOrigin(parsed.origin);
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchJson3Payload(
   url: string,
   signal?: AbortSignal,
 ): Promise<unknown | null> {
+  if (!isAllowedYouTubeTimedTextUrl(url)) {
+    return null;
+  }
+
   const primaryUrl = toJson3Url(url);
-  const candidates = [primaryUrl];
+  const candidates = [primaryUrl].filter((candidate) => isAllowedYouTubeTimedTextUrl(candidate));
 
   if (
     typeof window !== 'undefined' &&
@@ -195,7 +160,7 @@ export async function fetchJson3Payload(
     try {
       const res = await fetch(candidate, { credentials: 'include', signal });
       if (!res.ok) continue;
-      const text = await res.text();
+      const text = await readBoundedResponseText(res, { maxChars: MAX_TIMEDTEXT_CHARS });
       if (!text || !text.trim().startsWith('{')) continue;
       return JSON.parse(text);
     } catch {

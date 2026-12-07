@@ -1,4 +1,12 @@
 import type { CaptionTrackInfo, MainWorldVideoMeta } from '../core/types';
+import {
+  canUseSameOriginPostMessage,
+  createMainWorldNetworkInterceptor,
+  ISOLATED_SOURCE,
+  MAIN_SOURCE,
+  readBoundedResponseText,
+  safePostSameOriginMessage,
+} from '../shared/cross-world-bridge';
 
 interface CapturedTimedText {
   url: string;
@@ -51,9 +59,8 @@ declare global {
   }
 }
 
-const MAIN_SOURCE = 'today-jr-main';
-const ISOLATED_SOURCE = 'today-jr-isolated';
 const TIMEDTEXT_PATH_RE = /\/api\/timedtext\b/;
+const MAX_TIMEDTEXT_CHARS = 5_000_000;
 
 const capturedByVideoId = new Map<string, CapturedTimedText>();
 
@@ -84,99 +91,46 @@ function recordTimedText(url: string, payload: unknown | null): void {
     }
   }
 
-  window.postMessage(
-    {
-      source: MAIN_SOURCE,
-      type: 'TIMEDTEXT_CAPTURED',
-      videoId,
-      url,
-      payload,
-    },
-    window.location.origin,
-  );
+  safePostSameOriginMessage({
+    source: MAIN_SOURCE,
+    type: 'TIMEDTEXT_CAPTURED',
+    videoId,
+    url,
+    payload,
+  });
 }
 
 function installNetworkHooks(): void {
-  const nativeFetch = window.fetch;
-  if (typeof nativeFetch === 'function') {
-    window.fetch = async function patchedFetch(
-      input: RequestInfo | URL,
-      init?: RequestInit,
-    ): Promise<Response> {
-      const reqUrl =
-        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-
-      const response = await nativeFetch.apply(this, [input, init] as Parameters<typeof fetch>);
-
-      try {
-        if (reqUrl && TIMEDTEXT_PATH_RE.test(reqUrl)) {
-          const ct = response.headers.get('content-type') ?? '';
-          if (reqUrl.includes('fmt=json3') || ct.includes('application/json')) {
-            const cloned = response.clone();
-            void (async () => {
-              try {
-                const text = await cloned.text();
-                const payload = text.trim().startsWith('{') ? JSON.parse(text) : null;
-                recordTimedText(reqUrl, payload);
-              } catch {
-                recordTimedText(reqUrl, null);
-              }
-            })();
-          } else {
-            recordTimedText(reqUrl, null);
-          }
+  createMainWorldNetworkInterceptor({
+    shouldInspectFetchUrl: (reqUrl) => TIMEDTEXT_PATH_RE.test(reqUrl),
+    onFetchResponse: async (reqUrl, response) => {
+      const ct = response.headers.get('content-type') ?? '';
+      if (reqUrl.includes('fmt=json3') || ct.includes('application/json')) {
+        const cloned = response.clone();
+        const text = await readBoundedResponseText(cloned, { maxChars: MAX_TIMEDTEXT_CHARS });
+        try {
+          const payload = text && text.trim().startsWith('{') ? JSON.parse(text) : null;
+          recordTimedText(reqUrl, payload);
+        } catch {
+          recordTimedText(reqUrl, null);
         }
-      } catch {
-        // Never interfere with YouTube's own network response handling
+      } else {
+        recordTimedText(reqUrl, null);
       }
-
-      return response;
-    };
-  }
-
-  const origOpen = XMLHttpRequest.prototype.open;
-  const origSend = XMLHttpRequest.prototype.send;
-  const xhrUrls = new WeakMap<XMLHttpRequest, string>();
-
-  XMLHttpRequest.prototype.open = function patchedOpen(
-    method: string,
-    url: string | URL,
-    asyncFlag?: boolean,
-    username?: string | null,
-    password?: string | null,
-  ): void {
-    const urlStr = typeof url === 'string' ? url : url.toString();
-    if (TIMEDTEXT_PATH_RE.test(urlStr)) {
-      xhrUrls.set(this, urlStr);
-    } else {
-      xhrUrls.delete(this);
-    }
-    return origOpen.call(this, method, url, asyncFlag ?? true, username ?? null, password ?? null);
-  };
-
-  XMLHttpRequest.prototype.send = function patchedSend(
-    body?: Document | XMLHttpRequestBodyInit | null,
-  ): void {
-    const timedTextUrl = xhrUrls.get(this);
-    if (timedTextUrl) {
-      this.addEventListener(
-        'load',
-        () => {
-          try {
-            let payload: unknown | null = null;
-            if (typeof this.responseText === 'string' && this.responseText.trim().startsWith('{')) {
-              payload = JSON.parse(this.responseText);
-            }
-            recordTimedText(timedTextUrl, payload);
-          } catch {
-            recordTimedText(timedTextUrl, null);
-          }
-        },
-        { once: true },
-      );
-    }
-    return origSend.call(this, body);
-  };
+    },
+    shouldTrackXhrUrl: (urlStr) => TIMEDTEXT_PATH_RE.test(urlStr),
+    onXhrLoad: (xhr, timedTextUrl) => {
+      let payload: unknown | null = null;
+      if (
+        typeof xhr.responseText === 'string' &&
+        xhr.responseText.length <= MAX_TIMEDTEXT_CHARS &&
+        xhr.responseText.trim().startsWith('{')
+      ) {
+        payload = JSON.parse(xhr.responseText);
+      }
+      recordTimedText(timedTextUrl, payload);
+    },
+  });
 }
 
 function getMoviePlayer(): PlayerElement | null {
@@ -326,7 +280,7 @@ async function warmCaptionsForVideo(
 }
 
 function initMainWorld(): void {
-  if (window.__todayJrMainInstalled) return;
+  if (!canUseSameOriginPostMessage() || window.__todayJrMainInstalled) return;
   window.__todayJrMainInstalled = true;
 
   installNetworkHooks();
@@ -346,31 +300,25 @@ function initMainWorld(): void {
 
     if (data.type === 'QUERY_VIDEO_META') {
       const result = readVideoMeta(data.expectedVideoId);
-      window.postMessage(
-        {
-          source: MAIN_SOURCE,
-          type: 'VIDEO_META_RESULT',
-          requestId: data.requestId,
-          meta: result.meta,
-          capturedPayload: result.capturedPayload,
-        },
-        window.location.origin,
-      );
+      safePostSameOriginMessage({
+        source: MAIN_SOURCE,
+        type: 'VIDEO_META_RESULT',
+        requestId: data.requestId,
+        meta: result.meta,
+        capturedPayload: result.capturedPayload,
+      });
       return;
     }
 
     if (data.type === 'WARM_CAPTIONS') {
       if (!data.expectedVideoId || !data.languageCode) {
-        window.postMessage(
-          {
-            source: MAIN_SOURCE,
-            type: 'WARM_CAPTIONS_RESULT',
-            requestId: data.requestId,
-            signedTimedTextUrl: null,
-            capturedPayload: null,
-          },
-          window.location.origin,
-        );
+        safePostSameOriginMessage({
+          source: MAIN_SOURCE,
+          type: 'WARM_CAPTIONS_RESULT',
+          requestId: data.requestId,
+          signedTimedTextUrl: null,
+          capturedPayload: null,
+        });
         return;
       }
       void (async () => {
@@ -378,16 +326,13 @@ function initMainWorld(): void {
           data.expectedVideoId as string,
           data.languageCode as string,
         );
-        window.postMessage(
-          {
-            source: MAIN_SOURCE,
-            type: 'WARM_CAPTIONS_RESULT',
-            requestId: data.requestId,
-            signedTimedTextUrl: result.signedTimedTextUrl,
-            capturedPayload: result.capturedPayload,
-          },
-          window.location.origin,
-        );
+        safePostSameOriginMessage({
+          source: MAIN_SOURCE,
+          type: 'WARM_CAPTIONS_RESULT',
+          requestId: data.requestId,
+          signedTimedTextUrl: result.signedTimedTextUrl,
+          capturedPayload: result.capturedPayload,
+        });
       })();
     }
   });
