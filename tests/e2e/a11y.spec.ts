@@ -1,35 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { chromium, expect, Page, test } from '@playwright/test';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const DIST = resolve(__dirname, '../..', 'dist');
-
-async function launchExtensionForA11y() {
-  const userDataDir = mkdtempSync(resolve(tmpdir(), 'today-jr-a11y-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
-    headless: false,
-    executablePath: process.env.PW_CHROMIUM_PATH || undefined,
-    args: [
-      '--headless=new',
-      `--disable-extensions-except=${DIST}`,
-      `--load-extension=${DIST}`,
-      '--no-first-run',
-      '--no-default-browser-check',
-    ],
-  });
-
-  let [sw] = context.serviceWorkers();
-  if (!sw) {
-    sw = await context.waitForEvent('serviceworker', { timeout: 10000 });
-  }
-  const extensionId = new URL(sw.url()).host;
-
-  return { context, userDataDir, extensionId };
-}
+import { expect, Page, test } from '@playwright/test';
+import { closeExtensionContext, launchExtensionContext, routeMockYouTube } from './helpers';
 
 async function runAxeAudit(page: Page, label: string): Promise<void> {
   const results = await new AxeBuilder({ page })
@@ -149,7 +120,9 @@ async function revealPopupLiveStates(
 }
 
 test('popup (dark & light, idle & live) and welcome page (dark & light) pass WCAG 2.2 AA', async () => {
-  const { context, userDataDir, extensionId } = await launchExtensionForA11y();
+  const { context, userDataDir, extensionId } = await launchExtensionContext({
+    prefix: 'today-jr-a11y-',
+  });
   try {
     const popupPage = await context.newPage();
 
@@ -283,8 +256,66 @@ test('popup (dark & light, idle & live) and welcome page (dark & light) pass WCA
     await optionsPage.emulateMedia({ colorScheme: 'light' });
     await optionsPage.waitForTimeout(160);
     await runAxeAudit(optionsPage, 'options light populated');
+
+    const multiLabelResults = await new AxeBuilder({ page: optionsPage })
+      .withRules(['form-field-multiple-labels'])
+      .analyze();
+    expect(multiLabelResults.violations).toEqual([]);
   } finally {
-    await context.close();
-    rmSync(userDataDir, { recursive: true, force: true });
+    await closeExtensionContext(context, userDataDir);
+  }
+});
+
+test('YouTube player pill shadow DOM popover and panels pass WCAG 2.2 AA', async () => {
+  const { context, userDataDir } = await launchExtensionContext({
+    prefix: 'today-jr-pill-a11y-',
+  });
+  try {
+    await routeMockYouTube(context);
+    const watchPage = await context.newPage();
+    await watchPage.goto('https://www.youtube.com/watch?v=TEST_VID_001', {
+      waitUntil: 'domcontentloaded',
+    });
+
+    await expect(watchPage.locator('#today-jr-player-pill')).toBeVisible({ timeout: 10000 });
+
+    await watchPage.evaluate(() => {
+      const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+      (sr?.querySelector('.tj-pill') as HTMLElement | null)?.click();
+      (sr?.querySelector('.tj-fit-toggle-btn') as HTMLElement | null)?.click();
+      (sr?.querySelector('.tj-search-toggle-btn') as HTMLElement | null)?.click();
+      const input = sr?.querySelector(
+        '.tj-search-panel input[type="search"]',
+      ) as HTMLInputElement | null;
+      if (input) {
+        input.value = 'demonstration';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+
+    await expect
+      .poll(() =>
+        watchPage.evaluate(() => {
+          const sr = document.getElementById('today-jr-player-pill')?.shadowRoot;
+          return {
+            open: sr?.querySelector('.tj-popover')?.getAttribute('data-open') ?? '',
+            hitTime: sr?.querySelector('.tj-hit-time')?.textContent?.trim() ?? '',
+          };
+        }),
+      )
+      .toEqual({ open: 'true', hitTime: '0:10' });
+
+    await watchPage.waitForTimeout(160);
+
+    const pillResults = await new AxeBuilder({ page: watchPage })
+      .include('#today-jr-player-pill')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(
+      pillResults.violations,
+      `player pill shadow DOM: ${JSON.stringify(pillResults.violations, null, 2)}`,
+    ).toEqual([]);
+  } finally {
+    await closeExtensionContext(context, userDataDir);
   }
 });

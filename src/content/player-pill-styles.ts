@@ -59,7 +59,7 @@ export const PILL_STYLES = `
     padding: 0 9px;
     border-radius: 999px;
     border: 1px solid var(--tj-border);
-    background: rgba(20, 20, 20, 0.72);
+    background: rgba(18, 18, 18, 0.88);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     color: var(--tj-text-primary);
@@ -97,7 +97,7 @@ export const PILL_STYLES = `
   }
 
   .tj-wpm {
-    color: var(--tj-text-secondary);
+    color: #d0d0d0;
     font-weight: 500;
   }
 

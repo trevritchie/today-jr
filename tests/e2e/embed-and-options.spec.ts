@@ -1,94 +1,27 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BrowserContext, chromium, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { closeExtensionContext, launchExtensionContext, routeMockYouTube } from './helpers';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '../..');
-const DIST = resolve(ROOT, 'dist');
 const EMBED_HOST_HTML = readFileSync(resolve(__dirname, 'fixtures/embed-host.html'), 'utf8');
-const WATCH_HTML = readFileSync(resolve(__dirname, 'fixtures/watch.html'), 'utf8');
-const TIMEDTEXT_JSON = readFileSync(resolve(__dirname, 'fixtures/timedtext.json'), 'utf8');
 
-async function launchExtensionContext(): Promise<{
-  context: BrowserContext;
-  userDataDir: string;
-  extensionId: string;
-}> {
-  const userDataDir = mkdtempSync(resolve(tmpdir(), 'today-jr-embed-opt-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
-    headless: false,
-    executablePath: process.env.PW_CHROMIUM_PATH || undefined,
+test('paces youtube-nocookie embeds inside unpermitted host pages and verifies Options rules, tuning, and JSON backup', async () => {
+  const { context, userDataDir, extensionId } = await launchExtensionContext({
+    prefix: 'today-jr-embed-opt-',
     acceptDownloads: true,
-    args: [
-      '--headless=new',
-      `--disable-extensions-except=${DIST}`,
-      `--load-extension=${DIST}`,
-      '--no-first-run',
-      '--no-default-browser-check',
-    ],
   });
-
-  await context.route('https://course-portal.example/**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html; charset=utf-8',
-      body: EMBED_HOST_HTML,
-    });
-  });
-
-  await context.route('https://www.youtube-nocookie.com/**', async (route) => {
-    const url = route.request().url();
-    if (url.includes('/api/timedtext')) {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: TIMEDTEXT_JSON,
-      });
-      return;
-    }
-    if (url.includes('/embed/')) {
+  try {
+    await context.route('https://course-portal.example/**', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'text/html; charset=utf-8',
-        body: WATCH_HTML,
+        body: EMBED_HOST_HTML,
       });
-      return;
-    }
-    await route.fulfill({ status: 204, body: '' });
-  });
+    });
+    await routeMockYouTube(context, { includeEmbeds: true });
 
-  await context.route('https://www.youtube.com/**', async (route) => {
-    const url = route.request().url();
-    if (url.includes('/api/timedtext')) {
-      const origin = route.request().headers()['origin'] ?? 'https://www.youtube.com';
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: {
-          'access-control-allow-origin': origin,
-          'access-control-allow-credentials': 'true',
-        },
-        body: TIMEDTEXT_JSON,
-      });
-      return;
-    }
-    await route.fulfill({ status: 204, body: '' });
-  });
-
-  let [sw] = context.serviceWorkers();
-  if (!sw) {
-    sw = await context.waitForEvent('serviceworker', { timeout: 10000 });
-  }
-  const extensionId = new URL(sw.url()).host;
-
-  return { context, userDataDir, extensionId };
-}
-
-test('paces youtube-nocookie embeds inside unpermitted host pages and verifies Options rules, tuning, and JSON backup', async () => {
-  const { context, userDataDir, extensionId } = await launchExtensionContext();
-  try {
     // 1. Open mock third-party course page hosting a youtube-nocookie.com embed iframe
     const hostPage = await context.newPage();
     const pageErrors: string[] = [];
@@ -351,7 +284,6 @@ test('paces youtube-nocookie embeds inside unpermitted host pages and verifies O
     expect(pageErrors).toEqual([]);
     expect(optionsErrors).toEqual([]);
   } finally {
-    await context.close();
-    rmSync(userDataDir, { recursive: true, force: true });
+    await closeExtensionContext(context, userDataDir);
   }
 });

@@ -1,66 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { BrowserContext, chromium, expect, test } from '@playwright/test';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '../..');
-const DIST = resolve(ROOT, 'dist');
-const WATCH_HTML = readFileSync(resolve(__dirname, 'fixtures/watch.html'), 'utf8');
-const TIMEDTEXT_JSON = readFileSync(resolve(__dirname, 'fixtures/timedtext.json'), 'utf8');
-
-async function launchExtensionContext(): Promise<{
-  context: BrowserContext;
-  userDataDir: string;
-  extensionId: string;
-}> {
-  const userDataDir = mkdtempSync(resolve(tmpdir(), 'today-jr-e2e-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
-    headless: false,
-    executablePath: process.env.PW_CHROMIUM_PATH || undefined,
-    args: [
-      '--headless=new',
-      `--disable-extensions-except=${DIST}`,
-      `--load-extension=${DIST}`,
-      '--no-first-run',
-      '--no-default-browser-check',
-    ],
-  });
-
-  await context.route('https://www.youtube.com/**', async (route) => {
-    const url = route.request().url();
-    if (url.includes('/api/timedtext')) {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: TIMEDTEXT_JSON,
-      });
-      return;
-    }
-    if (url.includes('/watch')) {
-      await route.fulfill({
-        status: 200,
-        contentType: 'text/html; charset=utf-8',
-        body: WATCH_HTML,
-      });
-      return;
-    }
-    await route.fulfill({ status: 204, body: '' });
-  });
-
-  let [sw] = context.serviceWorkers();
-  if (!sw) {
-    sw = await context.waitForEvent('serviceworker', { timeout: 10000 });
-  }
-  const extensionId = new URL(sw.url()).host;
-
-  return { context, userDataDir, extensionId };
-}
+import { expect, test } from '@playwright/test';
+import { closeExtensionContext, launchExtensionContext, routeMockYouTube } from './helpers';
 
 test('loads unpacked MV3 extension, adapts speed, preserves SPA pill dismissal, and resets manual override', async () => {
   const { context, userDataDir, extensionId } = await launchExtensionContext();
   try {
+    await routeMockYouTube(context);
     // 1. Verify onboarding welcome page opens on fresh install
     await expect
       .poll(
@@ -354,8 +298,27 @@ test('loads unpacked MV3 extension, adapts speed, preserves SPA pill dismissal, 
     expect(commandShortcuts['decrease-wpm']).toMatch(/^Alt\+Shift\+Down/);
     expect(commandShortcuts['slow-recap']).toMatch(/^Alt\+Shift\+Left/);
 
-    // Ensure at least ~1.2s of saved time has accumulated while playing, then pause to flush
-    await watchPage.waitForTimeout(3000);
+    // Poll until >= 1.2s of saved time has accumulated while playing, then pause to flush
+    await expect
+      .poll(
+        async () =>
+          popupPage.evaluate(async () => {
+            const [obj, tabs] = await Promise.all([
+              chrome.storage.local.get('todayJrStats'),
+              chrome.tabs.query({ url: 'https://www.youtube.com/*' }),
+            ]);
+            const stored =
+              (obj.todayJrStats as { totalSavedSec?: number } | undefined)?.totalSavedSec ?? 0;
+            const ytId = tabs[0]?.id;
+            if (typeof ytId !== 'number') return stored;
+            const res = (await chrome.tabs.sendMessage(ytId, { type: 'TJ_GET_TELEMETRY' })) as
+              { telemetry?: { unsavedDeltaSec?: number } } | undefined;
+            return stored + (res?.telemetry?.unsavedDeltaSec ?? 0);
+          }),
+        { timeout: 10000 },
+      )
+      .toBeGreaterThanOrEqual(1.2);
+
     await watchPage.evaluate(() => {
       const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
       v?.pause();
@@ -501,7 +464,88 @@ test('loads unpacked MV3 extension, adapts speed, preserves SPA pill dismissal, 
     expect(pageErrors).toEqual([]);
     expect(popupErrors).toEqual([]);
   } finally {
-    await context.close();
-    rmSync(userDataDir, { recursive: true, force: true });
+    await closeExtensionContext(context, userDataDir);
+  }
+});
+
+test('popup Fit-to-Time and Transcript Search drive live active YouTube playback', async () => {
+  const { context, userDataDir, extensionId } = await launchExtensionContext();
+  try {
+    await routeMockYouTube(context);
+
+    const watchPage = await context.newPage();
+    await watchPage.goto('https://www.youtube.com/watch?v=TEST_VID_001', {
+      waitUntil: 'domcontentloaded',
+    });
+    await expect(watchPage.locator('#today-jr-player-pill')).toBeVisible({ timeout: 10000 });
+    await expect
+      .poll(
+        async () =>
+          watchPage.evaluate(() => {
+            const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+            return v ? v.playbackRate : 1.0;
+          }),
+        { timeout: 8000 },
+      )
+      .toBeGreaterThan(1.15);
+
+    await watchPage.evaluate(() => {
+      const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+      if (v) v.currentTime = 1.0;
+    });
+
+    const popupPage = await context.newPage();
+    const popupErrors: string[] = [];
+    popupPage.on('pageerror', (err) => popupErrors.push(err.message));
+
+    await popupPage.addInitScript(() => {
+      const origQuery = chrome.tabs.query.bind(chrome.tabs);
+      chrome.tabs.query = ((
+        queryInfo: chrome.tabs.QueryInfo,
+        callback?: (result: chrome.tabs.Tab[]) => void,
+      ) => {
+        const effectiveQuery =
+          queryInfo && queryInfo.active && queryInfo.currentWindow
+            ? { url: 'https://www.youtube.com/*' }
+            : queryInfo;
+        return callback ? origQuery(effectiveQuery, callback) : origQuery(effectiveQuery);
+      }) as typeof chrome.tabs.query;
+    });
+
+    await popupPage.goto(`chrome-extension://${extensionId}/popup/popup.html`, {
+      waitUntil: 'domcontentloaded',
+    });
+
+    await expect(popupPage.locator('#liveToolsBar')).toBeVisible({ timeout: 5000 });
+
+    await popupPage.locator('#toggleFitPanelBtn').click();
+    await popupPage.locator('#popupFitInput').fill('6s');
+    await popupPage.locator('#popupFitForm').dispatchEvent('submit');
+
+    await expect(popupPage.locator('#clearFitBtn')).toBeVisible({ timeout: 5000 });
+    await expect(popupPage.locator('#clearFitBtn')).toContainText('Fit ·');
+
+    await popupPage.locator('#clearFitBtn').click();
+    await expect(popupPage.locator('#clearFitBtn')).toBeHidden({ timeout: 5000 });
+    await expect(popupPage.locator('#targetWpmNumber')).toHaveText('190', { timeout: 5000 });
+
+    await popupPage.locator('#toggleSearchPanelBtn').click();
+    await popupPage.locator('#popupSearchInput').fill('demonstration');
+    await expect(popupPage.locator('#popupSearchCount')).toHaveText('1', { timeout: 5000 });
+    await expect(popupPage.locator('#popupSearchResults .popup-hit-time')).toHaveText('0:10');
+
+    await popupPage.locator('#popupSearchResults .popup-search-hit').click();
+    await expect
+      .poll(() =>
+        watchPage.evaluate(() => {
+          const v = document.querySelector('video.html5-main-video') as HTMLVideoElement | null;
+          return v ? v.currentTime : 0;
+        }),
+      )
+      .toBeGreaterThanOrEqual(10.3);
+
+    expect(popupErrors).toEqual([]);
+  } finally {
+    await closeExtensionContext(context, userDataDir);
   }
 });
