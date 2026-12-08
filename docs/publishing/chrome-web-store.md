@@ -24,14 +24,20 @@ Key features:
 - 4 science-backed presets: 155 (Relaxed), 190 (Optimal), 235 (Brisk), and 270 (Rapid), plus fine +/-5 and +/-10 WPM controls
 - Unified Speed Limits slider: defaults to 0.50x to 2.50x and adjusts anywhere from 0.10x to 4.00x
 - Long Pauses handling: leave silences over 3 seconds at Natural 1x, Skip Dead Air with Lookahead Pre-Braking (configurable Skip Speed), or Hold Speed
-- Per-channel Channel Controls: set Global pace, customize This Channel, or turn Today Jr! Off for specific creators
+- Slow-Mo Recap hotkey (Alt+Shift+Left) & Caption Peek: miss a fast phrase? Rewind 5 seconds slowly, see the spoken words you just missed, and automatically snap back to adaptive WPM once caught up
+- "Finish By..." Target-Time Pacing: enter a time budget like "12m" or "3:30pm" to fit a video to your schedule adaptively without changing saved channel or global settings
+- Live Transcript Search & Jump: search spoken words inside the player popover or popup and click any timestamp to jump straight there (100% local in memory)
+- Per-channel, YouTube category & per-site Controls: set Global pace, customize This Channel / This Site, turn Today Jr! Off by creator or YouTube Category (Comedy, Entertainment, Education, etc.), and manage all saved rules & sites anytime in the Options page
+- Works in Embedded YouTube Players: automatically paces youtube.com/embed/* and youtube-nocookie.com/embed/* videos inside Notion, Coursera, Canvas, Reddit, and documentation pages
+- Dedicated Options Page & Backup: configure Fallback Speed for uncaptioned videos, Pace Responsiveness (Steady / Balanced / Snappy), opt-in Smart Rewind on Resume, opt-in Speed Through Fillers & Ease on Technical Density, Slow-Mo Recap, Category Rules, and Export/Import settings JSON between Chrome and Firefox
 - Compact YouTube player-bar pill: click for quick controls, scroll wheel for +/-5 wpm, or middle-click to toggle On/Off (even in fullscreen)
+- Opt-in HTML5 video support on other websites: click Enable in the popup on any site with captioned HTML5 <video> players (WebVTT, SRT, TTML, native textTracks), with an optional floating badge
 - Respects Music & Ads: plays music videos and musical interludes at 1.0x, ignores ads, and yields to YouTube's hold-for-2x gesture and manual speed overrides
-- Matches YouTube Dark & Light mode automatically and supports customizable browser keyboard shortcuts (Alt+Shift+J, Alt+Shift+Up, Alt+Shift+Down)
+- Matches YouTube Dark & Light mode automatically and supports customizable browser keyboard shortcuts (Alt+Shift+J, Alt+Shift+Up, Alt+Shift+Down, Alt+Shift+Left)
 
 How to use it:
 
-1. Install Today Jr! in Chrome, Brave, or Edge and open any spoken YouTube video.
+1. Install Today Jr! in Chrome, Brave, or Edge and open any spoken YouTube video (or click Enable in the popup on any site with a captioned HTML5 video).
 2. Look for the compact speed & WPM badge in the bottom-right YouTube player bar (or click the Today Jr! toolbar icon).
 3. Pick your preferred Target Pace and Long Pauses mode - Today Jr! handles the rest automatically.
 
@@ -76,10 +82,13 @@ Automatically adjusts YouTube playback speed to keep speech at the user's chosen
 
 **Permission Justifications**
 
-| Permission / Field          | Type            | Justification                                                                                                                                                                                                                 |
-| --------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `storage`                   | Permission      | Saves the user's global pace preferences in `chrome.storage.sync` and per-channel rules in `chrome.storage.local` so settings persist across browser restarts.                                                                |
-| `https://www.youtube.com/*` | Host permission | Reads YouTube video caption timelines and player metadata inside the browser on YouTube watch pages to calculate Words Per Minute, adjusts `<video>.playbackRate`, and renders the compact speed/WPM badge in the player bar. |
+| Permission / Field          | Type                     | Justification                                                                                                                                                                                                                 |
+| --------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                   | Permission               | Saves the user's global pace preferences in `chrome.storage.sync` and per-channel/per-site rules in `chrome.storage.local` so settings persist across browser restarts.                                                       |
+| `activeTab`                 | Permission               | Inspects the active tab's URL only when the user opens the popup so Today Jr! can offer a per-site opt-in prompt on non-YouTube pages without requesting broad host access upfront.                                           |
+| `scripting`                 | Permission               | Dynamically registers and injects Today Jr!'s local HTML5 subtitle parser (`generic-main-world.js` / `generic-isolated-world.js`) strictly into origins explicitly approved by the user.                                      |
+| `https://www.youtube.com/*`, `https://www.youtube-nocookie.com/*` | Host permissions | Reads YouTube caption timelines and player metadata inside the browser on watch pages and embedded YouTube players (`youtube.com/embed/*` and `youtube-nocookie.com/embed/*`) to calculate Words Per Minute, adjust `<video>.playbackRate`, and render the compact player-bar pill without requiring permission for the outer host page. |
+| `https://*/*`, `http://*/*` | Optional host permission | Prompted one origin at a time only when a user clicks Enable on a non-YouTube website in the popup; zero non-YouTube sites can be accessed without explicit user consent.                                                     |
 
 **Remote Code**
 
@@ -98,9 +107,9 @@ Automatically adjusts YouTube playback speed to keep speech at the user's chosen
 
 ## 4. Microsoft Edge Add-ons Submission Notes
 
-Microsoft Edge Add-ons accepts the exact same MV3 package (`today-jr-v1.1.0.zip`) and the same `1280x800` screenshots / `440x280` & `1400x560` promotional tiles:
+Microsoft Edge Add-ons accepts the exact same MV3 package (`today-jr-v<version>.zip` from `npm run package`, e.g. `today-jr-v1.2.0.zip`) and the same `1280x800` screenshots / `440x280` & `1400x560` promotional tiles:
 
 1. Sign in to **Microsoft Partner Center** -> **Edge Add-ons** -> **New extension**.
-2. Upload `today-jr-v1.1.0.zip`.
+2. Upload `today-jr-v<version>.zip`.
 3. Reuse the Name, Short Description, Detailed Description, Category (**Productivity**), Homepage URL, Privacy Policy URL, and Support URL above.
-4. In **Notes for certification**, note: _"All caption parsing and playback speed calculations run 100% locally on `https://www.youtube.com/*` watch pages with zero external servers or telemetry."_
+4. In **Notes for certification**, note: _"All caption parsing and playback speed calculations run 100% locally on `https://www.youtube.com/*` and explicitly opted-in origins (`optional_host_permissions`) with zero external servers or telemetry."_

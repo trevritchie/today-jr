@@ -2,7 +2,10 @@
 
 ## Reporting a Vulnerability
 
-Today Jr! runs 100% locally in your browser with minimal permissions (`storage` and `https://www.youtube.com/*`) and zero external network servers.
+Today Jr! runs 100% locally in your browser with zero external servers and strictly minimal permissions:
+
+- `storage`, `https://www.youtube.com/*`, and `https://www.youtube-nocookie.com/*` for core YouTube watch and embed pacing
+- `activeTab`, `scripting`, and `optional_host_permissions` (`https://*/*`, `http://*/*`) used solely on explicit user opt-in per non-YouTube origin
 
 If you discover a security or privacy issue:
 

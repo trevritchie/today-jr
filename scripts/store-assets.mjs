@@ -46,18 +46,32 @@ async function buildPillPreviewBundle() {
       onAdjustWpm: () => {},
       onSetTargetWpm: () => {},
       onSelectSilenceMode: () => {},
+      onTriggerSlowRecap: () => {},
+      onApplyFitToTime: () => null,
+      onClearFitToTime: () => {},
+      onSearchTranscript: () => ({ query: '', totalMatches: 0, matches: [] }),
+      onSeekToTime: () => true,
     });
 
-    const state = buildPillStateFromSettings(settings, 'speaking', 1.65, {
-      videoDurationSec: 862,
-      rawRemainingSec: 604,
-      predictedRemainingWallSec: 366,
-      predictedTotalWallSec: 522,
-      predictedRemainingSavedSec: 238,
-      predictedTotalSavedSec: 340,
-      effectiveAverageRate: 1.65,
-      isApproximate: false,
-    });
+    const state = buildPillStateFromSettings(
+      settings,
+      'speaking',
+      1.65,
+      {
+        videoDurationSec: 862,
+        rawRemainingSec: 604,
+        predictedRemainingWallSec: 366,
+        predictedTotalWallSec: 522,
+        predictedRemainingSavedSec: 238,
+        predictedTotalSavedSec: 340,
+        effectiveAverageRate: 1.65,
+        isApproximate: false,
+      },
+      {
+        videoId: 'dQw4w9WgXcQ',
+        hasCaptions: true,
+      },
+    );
     pill.ensureMounted();
     pill.update(state);
     pill.renderSyncForTest();
@@ -110,6 +124,13 @@ function createMockScripts() {
     showPlayerTimeLeft: false,
     showGenericFloatingBadge: false,
     fallbackSpeed: 1.0,
+    responsiveness: 'balanced',
+    rewindOnResume: false,
+    recapBackSec: 5,
+    recapSpeed: 1.0,
+    discountFillers: false,
+    easeTechnicalDensity: false,
+    categoryRules: [],
     ignoredChannels: [],
     channelOverrides: [],
   };

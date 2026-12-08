@@ -1,4 +1,4 @@
-export function buildStoreShellHtml({ headline, subhead, bodyHtml, width, height }) {
+function wrapStageDocument({ width, height, background, extraStyles, bodyHtml }) {
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -9,13 +9,30 @@ export function buildStoreShellHtml({ headline, subhead, bodyHtml, width, height
         width: ${width}px;
         height: ${height}px;
         overflow: hidden;
-        background:
-          radial-gradient(circle at 18% 12%, rgba(255, 0, 51, 0.16), transparent 45%),
-          radial-gradient(circle at 86% 85%, rgba(62, 166, 255, 0.10), transparent 45%),
-          #0f0f0f;
+        background: ${background};
         color: #f1f1f1;
         font-family: "Roboto", "YouTube Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
         display: flex;
+      }
+      ${extraStyles}
+    </style>
+  </head>
+  <body>
+    ${bodyHtml}
+  </body>
+</html>`;
+}
+
+export function buildStoreShellHtml({ headline, subhead, bodyHtml, width, height }) {
+  return wrapStageDocument({
+    width,
+    height,
+    background: `
+      radial-gradient(circle at 18% 12%, rgba(255, 0, 51, 0.16), transparent 45%),
+      radial-gradient(circle at 86% 85%, rgba(62, 166, 255, 0.10), transparent 45%),
+      #0f0f0f`,
+    extraStyles: `
+      body {
         flex-direction: column;
         align-items: center;
         justify-content: center;
@@ -63,37 +80,26 @@ export function buildStoreShellHtml({ headline, subhead, bodyHtml, width, height
         width: 356px;
         height: 980px;
         overflow: hidden;
-      }
-    </style>
-  </head>
-  <body>
-    <div class="title-block">
-      <h1>${headline}</h1>
-      <p>${subhead}</p>
-    </div>
-    <div class="stage">${bodyHtml}</div>
-  </body>
-</html>`;
+      }`,
+    bodyHtml: `
+      <div class="title-block">
+        <h1>${headline}</h1>
+        <p>${subhead}</p>
+      </div>
+      <div class="stage">${bodyHtml}</div>`,
+  });
 }
 
 export function buildPlayerStageHtml() {
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <style>
-      * { box-sizing: border-box; margin: 0; padding: 0; }
+  return wrapStageDocument({
+    width: 1280,
+    height: 800,
+    background: `
+      radial-gradient(circle at 20% 15%, rgba(255, 0, 51, 0.16), transparent 45%),
+      radial-gradient(circle at 82% 85%, rgba(62, 166, 255, 0.10), transparent 45%),
+      #0f0f0f`,
+    extraStyles: `
       body {
-        width: 1280px;
-        height: 800px;
-        overflow: hidden;
-        background:
-          radial-gradient(circle at 20% 15%, rgba(255, 0, 51, 0.16), transparent 45%),
-          radial-gradient(circle at 82% 85%, rgba(62, 166, 255, 0.10), transparent 45%),
-          #0f0f0f;
-        color: #f1f1f1;
-        font-family: "Roboto", "YouTube Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-        display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
@@ -143,55 +149,44 @@ export function buildPlayerStageHtml() {
       .ytp-chrome-controls { height: 38px; display: flex; align-items: center; justify-content: space-between; }
       .ytp-left-controls { display: flex; align-items: center; gap: 16px; color: #f1f1f1; font-size: 13px; }
       .ytp-right-controls { display: flex; align-items: center; height: 100%; gap: 6px; }
-      .ytp-button { width: 34px; height: 34px; border: none; background: transparent; color: #f1f1f1; font-size: 13px; }
-    </style>
-  </head>
-  <body>
-    <div class="title-block">
-      <h1>Every speaker at your ideal pace</h1>
-      <p>Compact player-bar pill with quick controls, presets, and scroll-wheel +/-5 wpm nudges</p>
-    </div>
-    <div id="movie_player">
-      <div class="fake-caption">"...and notice how consistent the pacing stays across speakers..."</div>
-      <div class="ytp-chrome-bottom">
-        <div class="ytp-progress-bar"><div class="ytp-play-progress"></div></div>
-        <div class="ytp-chrome-controls">
-          <div class="ytp-left-controls">
-            <span>▶</span>
-            <span>🔊</span>
-            <span>4:18 / 14:22</span>
-          </div>
-          <div class="ytp-right-controls">
-            <button type="button" class="ytp-button">CC</button>
-            <button type="button" class="ytp-button">⚙</button>
-            <button type="button" class="ytp-button">⛶</button>
+      .ytp-button { width: 34px; height: 34px; border: none; background: transparent; color: #f1f1f1; font-size: 13px; }`,
+    bodyHtml: `
+      <div class="title-block">
+        <h1>Every speaker at your ideal pace</h1>
+        <p>Compact player-bar pill with quick controls, presets, and scroll-wheel +/-5 wpm nudges</p>
+      </div>
+      <div id="movie_player">
+        <div class="fake-caption">"...and notice how consistent the pacing stays across speakers..."</div>
+        <div class="ytp-chrome-bottom">
+          <div class="ytp-progress-bar"><div class="ytp-play-progress"></div></div>
+          <div class="ytp-chrome-controls">
+            <div class="ytp-left-controls">
+              <span>▶</span>
+              <span>🔊</span>
+              <span>4:18 / 14:22</span>
+            </div>
+            <div class="ytp-right-controls">
+              <button type="button" class="ytp-button">CC</button>
+              <button type="button" class="ytp-button">⚙</button>
+              <button type="button" class="ytp-button">⛶</button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
-    <script src="/pill-preview.js"></script>
-  </body>
-</html>`;
+      <script src="/pill-preview.js"></script>`,
+  });
 }
 
 export function buildSmallPromoHtml() {
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <style>
-      * { box-sizing: border-box; margin: 0; padding: 0; }
+  return wrapStageDocument({
+    width: 440,
+    height: 280,
+    background: `
+      radial-gradient(circle at 22% 24%, rgba(255, 0, 51, 0.24), transparent 55%),
+      radial-gradient(circle at 85% 80%, rgba(255, 26, 94, 0.14), transparent 50%),
+      #0f0f0f`,
+    extraStyles: `
       body {
-        width: 440px;
-        height: 280px;
-        overflow: hidden;
-        background:
-          radial-gradient(circle at 22% 24%, rgba(255, 0, 51, 0.24), transparent 55%),
-          radial-gradient(circle at 85% 80%, rgba(255, 26, 94, 0.14), transparent 50%),
-          #0f0f0f;
-        color: #f1f1f1;
-        font-family: "Roboto", "YouTube Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-        display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
@@ -210,38 +205,27 @@ export function buildSmallPromoHtml() {
         color: #ff708a;
         font-size: 12px;
         font-weight: 600;
-      }
-    </style>
-  </head>
-  <body>
-    <img src="/icons/icon-128.png" alt="Today Jr!" />
-    <div>
-      <h1>Today Jr!</h1>
-      <p>YouTube WPM Speed Control</p>
-    </div>
-    <div class="pill">190 WPM Research Sweet Spot</div>
-  </body>
-</html>`;
+      }`,
+    bodyHtml: `
+      <img src="/icons/icon-128.png" alt="Today Jr!" />
+      <div>
+        <h1>Today Jr!</h1>
+        <p>YouTube WPM Speed Control</p>
+      </div>
+      <div class="pill">190 WPM Research Sweet Spot</div>`,
+  });
 }
 
 export function buildMarqueePromoHtml() {
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <style>
-      * { box-sizing: border-box; margin: 0; padding: 0; }
+  return wrapStageDocument({
+    width: 1400,
+    height: 560,
+    background: `
+      radial-gradient(circle at 18% 50%, rgba(255, 0, 51, 0.22), transparent 48%),
+      radial-gradient(circle at 82% 20%, rgba(62, 166, 255, 0.12), transparent 45%),
+      #0f0f0f`,
+    extraStyles: `
       body {
-        width: 1400px;
-        height: 560px;
-        overflow: hidden;
-        background:
-          radial-gradient(circle at 18% 50%, rgba(255, 0, 51, 0.22), transparent 48%),
-          radial-gradient(circle at 82% 20%, rgba(62, 166, 255, 0.12), transparent 45%),
-          #0f0f0f;
-        color: #f1f1f1;
-        font-family: "Roboto", "YouTube Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-        display: flex;
         align-items: center;
         justify-content: space-between;
         padding: 48px 84px;
@@ -270,32 +254,29 @@ export function buildMarqueePromoHtml() {
         transform: scale(0.5);
         transform-origin: center right;
       }
-      .preview iframe { width: 356px; height: 980px; border: none; display: block; overflow: hidden; }
-    </style>
-  </head>
-  <body>
-    <div class="copy">
-      <div class="brand">
-        <img src="/icons/icon-128.png" alt="Today Jr!" />
-        <span>Today Jr!</span>
+      .preview iframe { width: 356px; height: 980px; border: none; display: block; overflow: hidden; }`,
+    bodyHtml: `
+      <div class="copy">
+        <div class="brand">
+          <img src="/icons/icon-128.png" alt="Today Jr!" />
+          <span>Today Jr!</span>
+        </div>
+        <h1>Cruise control for YouTube speech.</h1>
+        <p>
+          Set your target Words Per Minute once. Automatically speed up slow talkers, tame rapid ones,
+          skip dead air, and leave music at 1.0x.
+        </p>
+        <div class="tags">
+          <span>190 WPM Default</span>
+          <span>Skip Dead Air</span>
+          <span>Per-Channel Controls</span>
+          <span>100% Local</span>
+        </div>
       </div>
-      <h1>Cruise control for YouTube speech.</h1>
-      <p>
-        Set your target Words Per Minute once. Automatically speed up slow talkers, tame rapid ones,
-        skip dead air, and leave music at 1.0x.
-      </p>
-      <div class="tags">
-        <span>190 WPM Default</span>
-        <span>Skip Dead Air</span>
-        <span>Per-Channel Controls</span>
-        <span>100% Local</span>
-      </div>
-    </div>
-    <div class="preview">
-      <iframe src="/popup/popup.html?mock=dark"></iframe>
-    </div>
-  </body>
-</html>`;
+      <div class="preview">
+        <iframe src="/popup/popup.html?mock=dark"></iframe>
+      </div>`,
+  });
 }
 
 export function buildChromeMockScript(initialSettings, telemetry, stats) {
@@ -329,6 +310,7 @@ export function buildChromeMockScript(initialSettings, telemetry, stats) {
             { name: 'toggle-enabled', shortcut: 'Alt+Shift+J' },
             { name: 'increase-wpm', shortcut: 'Alt+Shift+Up' },
             { name: 'decrease-wpm', shortcut: 'Alt+Shift+Down' },
+            { name: 'slow-recap', shortcut: 'Alt+Shift+Left' },
           ],
         },
         runtime: { sendMessage: async () => ({ ok: true }) },

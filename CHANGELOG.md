@@ -4,6 +4,35 @@ All notable changes to **Today Jr! - YouTube WPM Speed Control** will be documen
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-07
+
+### Added
+
+- **Desktop Firefox (140+) Support (`dist-firefox/`):** Added dual-target MV3 build (`--target=chrome` / `--target=firefox`), emitting Firefox event-page `background.scripts` and AMO-required `browser_specific_settings.gecko` metadata (`id: "today-jr@trevritchie.github.io"`, `strict_min_version: "140.0"`, `data_collection_permissions: { required: ["none"] }`).
+- **Cross-Browser WebExtension Adapter (`src/shared/browser-api.ts`):** Dynamically prefers `browser.*` (native Promises in Firefox MV3) over `chrome.*` across storage, messaging, commands, tabs, badges, and onboarding, and dispatches shortcut customization via Firefox's `browser.commands.openShortcutSettings()` with Chromium fallback.
+- **Cross-Browser Range & Dual-Thumb Sliders (`src/shared/controls.css`, `src/shared/theme.css`, `src/content/player-pill-styles.ts`):** Extracted shared theme tokens and accessible controls below 1,000 lines and added dedicated `::-moz-range-track`, `::-moz-range-thumb` (with `pointer-events: auto` on `.dual-input`), and `::-moz-focus-outer` rules for Target Pace, Speed Limits, Skip Speed, and Player Pill sliders.
+- **Revoked Host-Permission Recovery Banner:** Detects manually revoked `https://www.youtube.com/*` host access in the popup and offers a one-click gesture-bound **Grant Access** prompt.
+- **AMO Validation & Source Packaging (`addons-linter`, `scripts/package-source.mjs`):** Added `npm run lint:firefox`, `npm run package:firefox`, `npm run package:source`, `npm run package:all`, and updated CI/Release workflows plus [docs/publishing/firefox-amo.md](docs/publishing/firefox-amo.md) for reviewer builds.
+- **Opt-In Generic HTML5 `<video>` Support (`subtitle-parser.ts`, `site-permissions.ts`, `generic-*.ts`):** Added zero-warning per-site opt-in via `activeTab`, `scripting`, and `optional_host_permissions` so users can enable WPM pacing on any captioned HTML5 video site (`WebVTT` with word-level karaoke tags, `SRT`, `TTML/DFXP`, native `textTracks` in `hidden` mode, and chunked `fetch`/XHR subtitle capture), alongside per-site rules (`Global` | `This Site` | `Off`), one-click **Remove Site**, and an off-by-default **Show Floating Badge on Other Sites** toggle (`showGenericFloatingBadge`).
+- **Embedded YouTube Players (`youtube.com/embed/*` & `youtube-nocookie.com/embed/*`):** Added `all_frames: true` YouTube player injection with lazy activation on play, cross-origin `youtube-nocookie.com` caption fallback, responsive popover bounds inside compact embed frames, livestream pacing protection (`bypass === 'live'`), and automatic popup telemetry handoff when viewing an embedded YouTube player on a non-YouTube host page.
+- **Dedicated Options Page & JSON Backup (`src/options/`, `src/core/settings-backup.ts`):** Added a full-tab Settings page linked from the popup and welcome footers with **Fallback Speed (No Captions)**, **Pace Responsiveness** (`Steady`, `Balanced`, `Snappy`), opt-in **Smart Rewind on Resume** (`1.5s` rewind after `10s+` pause), opt-in **Speed Through Fillers** & **Ease on Technical Density** (`src/core/content-density.ts`), **Slow-Mo Recap** settings, searchable/filterable **Channel & Site Rules** editor, **YouTube Category Rules**, **Enabled Websites** manager, validated **Export / Import Settings (.json)** across Chrome and Firefox, and two-click **Reset All Settings**.
+- **Slow-Mo Recap Hotkey & Caption Peek (`Alt+Shift+Left`, `src/core/recap.ts`, `src/core/transcript-search.ts`, player pill popover):** Rewinds the last 5 seconds (configurable `2-15s`) at slow speed (`1.0x` default or 85% step-down on already-slowed speakers), displays the exact rewound spoken quote in the recap toast/popover/popup, supports stacked double-taps, cancels cleanly on manual seeks, and automatically resumes adaptive pacing once playback passes the trigger point.
+- **"Finish By..." Target-Time Pacing (`src/core/target-time.ts`, player popover, & popup):** Lets users pick suggested quick-pick chips or enter a duration (`12m`, `12:30`) or clock finish time (`3:30pm`) to adaptively solve a per-video target WPM via binary search over `duration-predictor.ts` without modifying saved Global, Channel, or Category WPM.
+- **Live Transcript Search & Jump (`src/core/transcript-search.ts`):** Indexes active transcripts locally in memory across YouTube watch pages, embeds, and opted-in HTML5 videos so users can search spoken English words or phrases live and click any timestamped match to jump directly to that moment.
+- **YouTube Category Auto-Rules (`YOUTUBE_CATEGORIES`, `src/core/channel-settings.ts`):** Auto-pauses at `1.0x` or applies a custom WPM by YouTube video category (`Comedy`, `Entertainment`, `Education`, etc.) with precedence **Channel Rule > Category Rule > Global Settings**, preserving **Play Music at 1.0x** for music content.
+
+### Security
+
+- Validated `https://www.youtube.com/*` and `https://www.youtube-nocookie.com/*` origins for timedtext requests, stripped URL credentials/port wildcards in `origin-patterns.ts`, and blocked revoking required YouTube host permissions.
+- Enforced strict same-origin `postMessage` and payload validation in `src/shared/cross-world-bridge.ts`, bound native `fetch.call(window, ...)` safely in strict mode, and gated `TJ_COMMAND` execution in embedded frames.
+- Serialized dynamic script registration in `service-worker.ts`, verified extension-page senders on privileged runtime messages, enforced pre-read 1 MB JSON backup size limits, and cleared cross-video captured subtitles on navigation.
+
+### Fixed
+
+- Unified live tools (`live-tools-view.ts`), DOM helpers (`dom-helpers.ts`), session collaborators (`recap-controller.ts`, `stats-accumulator.ts`, `forecast-cache.ts`, `session-runtime-router.ts`), and shared stylesheets (`theme.css`, `controls.css`).
+- Fixed ALL CAPS density denominators, Unicode transcript search tokens, bounded Fit-to-Time simulation lookahead, surrogate-safe XML entity decoding, `Slow-Mo Recap` music precedence, and popup category polling re-renders.
+- Remediated duplicate checkbox `<label>` associations in `options.html`, improved player pill shadow-DOM `.tj-wpm` WCAG 2.2 AA contrast, and tightened GitHub Pages contrast tokens in `docs/styles.css`.
+
 ## [1.1.0] - 2026-12-06
 
 ### Added
