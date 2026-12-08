@@ -7,16 +7,16 @@ import {
   TargetTimeClamp,
   TodayJrSettings,
 } from '../core/types';
-import { isOptimalLearningWpm, sliderFillPercent } from '../core/ui-helpers';
-import { buildPlayerPillDom, PillCallbacks, PlayerPillRefs } from './player-pill-dom';
 import {
-  PillPanelHandlers,
-  PillPanelRefs,
-  renderFitClampNote,
-  syncPillPanelState,
-} from './player-pill-panels';
+  isForecastControllable,
+  isOptimalLearningWpm,
+  sliderFillPercent,
+} from '../core/ui-helpers';
+import { setLiveStatusNote } from '../shared/live-tools-view';
+import { buildPlayerPillDom, PillCallbacks, PlayerPillRefs } from './player-pill-dom';
+import { PillPanelHandlers, renderFitClampNote, syncPillPanelState } from './player-pill-panels';
 
-export type { PillCallbacks } from './player-pill-dom';
+export type { PillCallbacks };
 
 export interface PillState {
   videoId: string | null;
@@ -39,32 +39,10 @@ const GENERIC_PILL_HOST_ID = 'today-jr-generic-pill';
 const INLINE_ETA_ID = 'today-jr-time-eta';
 
 export class PlayerPill {
-  private host: HTMLDivElement | null = null;
+  private refs: PlayerPillRefs | null = null;
   private activeHostId = PILL_HOST_ID;
   private isFloatingMode = false;
   private floatingVideoEl: HTMLVideoElement | null = null;
-  private pillBtn: HTMLButtonElement | null = null;
-  private wpmSpan: HTMLSpanElement | null = null;
-  private rateSpan: HTMLSpanElement | null = null;
-  private toastEl: HTMLDivElement | null = null;
-  private toastTitleEl: HTMLSpanElement | null = null;
-  private toastQuoteEl: HTMLSpanElement | null = null;
-  private panelRefs: PillPanelRefs | null = null;
-  private popoverEl: HTMLDivElement | null = null;
-  private popForecastEl: HTMLDivElement | null = null;
-  private popForecastRemEl: HTMLSpanElement | null = null;
-  private popForecastDiffEl: HTMLSpanElement | null = null;
-  private popForecastEndsEl: HTMLSpanElement | null = null;
-  private controlsBody: HTMLDivElement | null = null;
-  private popWpmEl: HTMLSpanElement | null = null;
-  private popRange: HTMLInputElement | null = null;
-  private popResetBtn: HTMLButtonElement | null = null;
-  private popPresetButtons = new Map<number, HTMLButtonElement>();
-  private modeButtons = new Map<SilenceMode, HTMLButtonElement>();
-  private recapBtn: HTMLButtonElement | null = null;
-  private powerBarBtn: HTMLButtonElement | null = null;
-  private powerTitleEl: HTMLSpanElement | null = null;
-  private powerLabelEl: HTMLSpanElement | null = null;
   private inlineEtaEl: HTMLSpanElement | null = null;
 
   private toastTimer: number | null = null;
@@ -86,9 +64,8 @@ export class PlayerPill {
   constructor(callbacks: PillCallbacks) {
     this.callbacks = callbacks;
     this.outsideClickHandler = (event: MouseEvent) => {
-      if (!this.popoverOpen || !this.host) return;
-      const path = event.composedPath();
-      if (!path.includes(this.host)) {
+      if (!this.popoverOpen || !this.refs) return;
+      if (!event.composedPath().includes(this.refs.host)) {
         this.setPopoverOpen(false);
       }
     };
@@ -97,7 +74,7 @@ export class PlayerPill {
         event.preventDefault();
         event.stopPropagation();
         this.setPopoverOpen(false);
-        this.pillBtn?.focus();
+        this.refs?.pillBtn.focus();
       }
     };
   }
@@ -122,13 +99,21 @@ export class PlayerPill {
         this.fitOpen = !this.fitOpen;
         if (this.fitOpen) this.searchOpen = false;
         this.renderNow();
-        if (this.fitOpen) this.panelRefs?.fitInputEl.focus();
+        if (this.fitOpen) this.refs?.fitInputEl.focus();
+      },
+      onClearFit: () => {
+        this.fitOpen = false;
+        if (this.refs) {
+          setLiveStatusNote(this.refs.fitNoteEl, '', '');
+        }
+        this.callbacks.onClearFitToTime?.();
+        this.renderNow();
       },
       onToggleSearch: () => {
         this.searchOpen = !this.searchOpen;
         if (this.searchOpen) this.fitOpen = false;
         this.renderNow();
-        if (this.searchOpen) this.panelRefs?.searchInputEl.focus();
+        if (this.searchOpen) this.refs?.searchInputEl.focus();
       },
       onAfterFitApplied: (result) => {
         if (result.clamped === null) {
@@ -139,31 +124,21 @@ export class PlayerPill {
     };
   }
 
-  public ensureMounted(): boolean {
-    const rightControls = document.querySelector('#movie_player .ytp-right-controls');
-    if (!(rightControls instanceof HTMLElement)) return false;
-
-    if (this.host && this.host.isConnected && this.host.parentElement === rightControls) {
-      return true;
-    }
-
-    // Reset transient open/listener state if rebuilding DOM after player replacement
+  private resetTransientUiForMount(): void {
     this.detachPopoverListeners();
     this.popoverOpen = false;
     this.fitOpen = false;
     this.searchOpen = false;
     this.lastFitChipsKey = '';
+    this.refs?.cancelPendingSearch();
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+  }
 
-    this.activeHostId = PILL_HOST_ID;
-    this.isFloatingMode = false;
-    this.floatingVideoEl = null;
-
-    document.getElementById(PILL_HOST_ID)?.remove();
-
-    const refs = buildPlayerPillDom(
-      PILL_HOST_ID,
+  private createPillRefs(hostId: string): PlayerPillRefs {
+    document.getElementById(hostId)?.remove();
+    return buildPlayerPillDom(
+      hostId,
       this.callbacks,
       this.buildPanelHandlers(),
       () => {
@@ -173,7 +148,22 @@ export class PlayerPill {
         this.showToast(text);
       },
     );
+  }
 
+  public ensureMounted(): boolean {
+    const rightControls = document.querySelector('#movie_player .ytp-right-controls');
+    if (!(rightControls instanceof HTMLElement)) return false;
+
+    if (this.refs && this.refs.host.isConnected && this.refs.host.parentElement === rightControls) {
+      return true;
+    }
+
+    this.resetTransientUiForMount();
+    this.activeHostId = PILL_HOST_ID;
+    this.isFloatingMode = false;
+    this.floatingVideoEl = null;
+
+    const refs = this.createPillRefs(PILL_HOST_ID);
     const playerEl = document.getElementById('movie_player');
     this.isNarrowPlayer = playerEl ? playerEl.clientWidth < 520 : false;
     if (playerEl && typeof ResizeObserver !== 'undefined') {
@@ -181,7 +171,7 @@ export class PlayerPill {
         const entry = entries[0];
         if (!entry) return;
         this.isNarrowPlayer = entry.contentRect.width < 520;
-        this.pillBtn?.classList.toggle('tj-compact', this.isNarrowPlayer);
+        this.refs?.pillBtn.classList.toggle('tj-compact', this.isNarrowPlayer);
         if (this.latestState) {
           this.syncInlineEta(this.latestState);
         }
@@ -190,8 +180,7 @@ export class PlayerPill {
     }
 
     rightControls.insertBefore(refs.host, rightControls.firstChild);
-
-    this.assignRefs(refs);
+    this.refs = refs;
 
     if (this.latestState) {
       this.scheduleRender();
@@ -200,48 +189,28 @@ export class PlayerPill {
   }
 
   /**
-   * Mounts an opt-in floating pill anchored inside the bottom-right corner of a generic `<video>`.
+   * Mounts an opt-in floating pill anchored inside the bottom-right corner of a generic `<video>`,
+   * skipping native `<video>` fullscreen hosts where browsers do not render child elements.
    */
   public ensureMountedFloating(videoEl: HTMLVideoElement): boolean {
+    const fsEl = document.fullscreenElement;
     const container =
-      document.fullscreenElement instanceof HTMLElement
-        ? document.fullscreenElement
-        : document.body;
+      fsEl instanceof HTMLElement && !(fsEl instanceof HTMLMediaElement) ? fsEl : document.body;
     if (!container) return false;
 
     if (
-      this.host &&
+      this.refs &&
       this.isFloatingMode &&
-      this.host.isConnected &&
-      this.host.parentElement === container &&
+      this.refs.host.isConnected &&
+      this.refs.host.parentElement === container &&
       this.floatingVideoEl === videoEl
     ) {
       this.updateFloatingPosition(videoEl);
       return true;
     }
 
-    this.detachPopoverListeners();
-    this.popoverOpen = false;
-    this.fitOpen = false;
-    this.searchOpen = false;
-    this.lastFitChipsKey = '';
-    this.resizeObserver?.disconnect();
-    this.resizeObserver = null;
-
-    document.getElementById(GENERIC_PILL_HOST_ID)?.remove();
-
-    const refs = buildPlayerPillDom(
-      GENERIC_PILL_HOST_ID,
-      this.callbacks,
-      this.buildPanelHandlers(),
-      () => {
-        this.setPopoverOpen(!this.popoverOpen);
-      },
-      (text) => {
-        this.showToast(text);
-      },
-    );
-
+    this.resetTransientUiForMount();
+    const refs = this.createPillRefs(GENERIC_PILL_HOST_ID);
     refs.host.dataset.floating = 'true';
     refs.host.style.position = 'fixed';
     refs.host.style.zIndex = '2147483640';
@@ -260,7 +229,7 @@ export class PlayerPill {
     }
 
     container.appendChild(refs.host);
-    this.assignRefs(refs);
+    this.refs = refs;
     this.updateFloatingPosition(videoEl);
 
     if (this.latestState) {
@@ -273,9 +242,10 @@ export class PlayerPill {
    * Repositions the opt-in floating pill smoothly above the video's bottom-right controls.
    */
   public updateFloatingPosition(videoEl: HTMLVideoElement | null = this.floatingVideoEl): void {
-    if (!this.host || !this.isFloatingMode) return;
+    const refs = this.refs;
+    if (!refs || !this.isFloatingMode) return;
     if (!videoEl || !videoEl.isConnected) {
-      this.host.style.display = 'none';
+      refs.host.style.display = 'none';
       return;
     }
 
@@ -283,45 +253,19 @@ export class PlayerPill {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     if (rect.width < 160 || rect.height < 90 || rect.bottom <= 0 || rect.top >= vh) {
-      this.host.style.display = 'none';
+      refs.host.style.display = 'none';
       return;
     }
 
     this.isNarrowPlayer = rect.width < 520;
-    this.pillBtn?.classList.toggle('tj-compact', this.isNarrowPlayer);
-    this.host.style.display = 'inline-flex';
+    refs.pillBtn.classList.toggle('tj-compact', this.isNarrowPlayer);
+    refs.host.style.display = 'inline-flex';
 
     const rightPx = clamp(vw - rect.right + 12, 12, Math.max(12, vw - 110));
     const bottomPx = clamp(vh - rect.bottom + 54, 14, Math.max(14, vh - 44));
-    this.host.style.right = `${Math.round(rightPx)}px`;
-    this.host.style.bottom = `${Math.round(bottomPx)}px`;
-    this.host.dataset.popBelow = rect.bottom < 380 ? 'true' : 'false';
-  }
-
-  private assignRefs(refs: PlayerPillRefs): void {
-    this.host = refs.host;
-    this.pillBtn = refs.pillBtn;
-    this.wpmSpan = refs.wpmSpan;
-    this.rateSpan = refs.rateSpan;
-    this.toastEl = refs.toastEl;
-    this.toastTitleEl = refs.toastTitleEl;
-    this.toastQuoteEl = refs.toastQuoteEl;
-    this.panelRefs = refs;
-    this.popoverEl = refs.popoverEl;
-    this.popForecastEl = refs.popForecastEl;
-    this.popForecastRemEl = refs.popForecastRemEl;
-    this.popForecastDiffEl = refs.popForecastDiffEl;
-    this.popForecastEndsEl = refs.popForecastEndsEl;
-    this.controlsBody = refs.controlsBody;
-    this.popWpmEl = refs.popWpmEl;
-    this.popRange = refs.popRange;
-    this.popResetBtn = refs.popResetBtn;
-    this.popPresetButtons = refs.popPresetButtons;
-    this.modeButtons = refs.modeButtons;
-    this.recapBtn = refs.recapBtn;
-    this.powerBarBtn = refs.powerBarBtn;
-    this.powerTitleEl = refs.powerTitleEl;
-    this.powerLabelEl = refs.powerLabelEl;
+    refs.host.style.right = `${Math.round(rightPx)}px`;
+    refs.host.style.bottom = `${Math.round(bottomPx)}px`;
+    refs.host.dataset.popBelow = rect.bottom < 380 ? 'true' : 'false';
   }
 
   public isPopoverOpen(): boolean {
@@ -330,18 +274,14 @@ export class PlayerPill {
 
   public setPopoverOpen(open: boolean): void {
     this.popoverOpen = open;
-    if (this.host) {
-      this.host.dataset.open = open ? 'true' : 'false';
-    }
-    if (this.popoverEl) {
-      this.popoverEl.dataset.open = open ? 'true' : 'false';
-    }
-    if (this.pillBtn) {
-      this.pillBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (this.refs) {
+      this.refs.host.dataset.open = open ? 'true' : 'false';
+      this.refs.popoverEl.dataset.open = open ? 'true' : 'false';
+      this.refs.pillBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
     if (open) {
       this.attachPopoverListeners();
-      this.powerBarBtn?.focus();
+      this.refs?.powerBarBtn.focus();
     } else {
       this.fitOpen = false;
       this.searchOpen = false;
@@ -350,26 +290,27 @@ export class PlayerPill {
   }
 
   public showToast(text: string, options?: { quote?: string | null; durationMs?: number }): void {
-    if (!this.toastEl || !this.toastTitleEl || !this.toastQuoteEl) return;
+    const refs = this.refs;
+    if (!refs) return;
     const quote = options?.quote?.trim() || '';
-    this.toastTitleEl.textContent = text;
+    refs.toastTitleEl.textContent = text;
     if (quote) {
-      this.toastEl.dataset.recap = 'true';
-      this.toastQuoteEl.textContent = `“${quote}”`;
-      this.toastQuoteEl.hidden = false;
+      refs.toastEl.dataset.recap = 'true';
+      refs.toastQuoteEl.textContent = `“${quote}”`;
+      refs.toastQuoteEl.hidden = false;
     } else {
-      this.toastEl.dataset.recap = 'false';
-      this.toastQuoteEl.textContent = '';
-      this.toastQuoteEl.hidden = true;
+      refs.toastEl.dataset.recap = 'false';
+      refs.toastQuoteEl.textContent = '';
+      refs.toastQuoteEl.hidden = true;
     }
-    this.toastEl.dataset.visible = 'true';
+    refs.toastEl.dataset.visible = 'true';
     if (this.toastTimer !== null) {
       window.clearTimeout(this.toastTimer);
     }
     const durationMs = options?.durationMs ?? (quote ? 4000 : 1200);
     this.toastTimer = window.setTimeout(() => {
-      if (this.toastEl) {
-        this.toastEl.dataset.visible = 'false';
+      if (this.refs) {
+        this.refs.toastEl.dataset.visible = 'false';
       }
       this.toastTimer = null;
     }, durationMs);
@@ -402,14 +343,7 @@ export class PlayerPill {
 
   private syncInlineEta(state: PillState): void {
     const forecast = state.forecast;
-    const activeForecast =
-      state.enabled &&
-      forecast !== null &&
-      state.status !== 'disabled' &&
-      state.status !== 'channel_ignored' &&
-      state.status !== 'category_ignored' &&
-      state.status !== 'music_bypass' &&
-      state.status !== 'ad_bypass';
+    const activeForecast = forecast !== null && isForecastControllable(state.enabled, state.status);
 
     if (!state.showPlayerTimeLeft || !activeForecast || this.isNarrowPlayer || !forecast) {
       this.removeInlineEta();
@@ -450,25 +384,17 @@ export class PlayerPill {
 
   private renderNow(): void {
     const state = this.latestState;
-    if (!state || !this.pillBtn || !this.wpmSpan || !this.rateSpan) {
-      return;
-    }
+    const refs = this.refs;
+    if (!state || !refs) return;
 
-    this.pillBtn.classList.toggle('tj-compact', this.isNarrowPlayer);
+    refs.pillBtn.classList.toggle('tj-compact', this.isNarrowPlayer);
 
     let dataState: 'active' | 'boost' | 'manual' | 'inactive' = 'active';
     const isOff = !state.enabled || state.status === 'disabled';
     const rateText = isOff ? '1.00×' : `${state.appliedRate.toFixed(2)}×`;
     const wpmText = `${state.targetWpm} wpm`;
 
-    if (
-      isOff ||
-      state.status === 'channel_ignored' ||
-      state.status === 'category_ignored' ||
-      state.status === 'music_bypass' ||
-      state.status === 'ad_bypass' ||
-      state.status === 'no_captions'
-    ) {
+    if (!isForecastControllable(state.enabled, state.status) || state.status === 'no_captions') {
       dataState = 'inactive';
     } else if (state.status === 'manual_override' || state.status === 'slow_recap') {
       dataState = 'manual';
@@ -476,44 +402,28 @@ export class PlayerPill {
       dataState = 'boost';
     }
 
-    this.pillBtn.dataset.state = dataState;
-    this.rateSpan.textContent = rateText;
-    this.wpmSpan.textContent = wpmText;
+    refs.pillBtn.dataset.state = dataState;
+    refs.rateSpan.textContent = rateText;
+    refs.wpmSpan.textContent = wpmText;
 
-    if (this.recapBtn) {
-      this.recapBtn.textContent = `↺ ${state.recapBackSec}s`;
-      this.recapBtn.setAttribute('aria-label', `Replay last ${state.recapBackSec} seconds slowly`);
-    }
+    refs.recapBtn.textContent = `↺ ${state.recapBackSec}s`;
+    refs.recapBtn.setAttribute('aria-label', `Replay last ${state.recapBackSec} seconds slowly`);
 
     const forecast = state.forecast;
-    const showForecast =
-      state.enabled &&
-      forecast !== null &&
-      state.status !== 'disabled' &&
-      state.status !== 'channel_ignored' &&
-      state.status !== 'category_ignored' &&
-      state.status !== 'music_bypass' &&
-      state.status !== 'ad_bypass';
+    const showForecast = forecast !== null && isForecastControllable(state.enabled, state.status);
 
-    if (
-      this.popForecastEl &&
-      this.popForecastRemEl &&
-      this.popForecastDiffEl &&
-      this.popForecastEndsEl
-    ) {
-      if (showForecast && forecast) {
-        this.popForecastEl.hidden = false;
-        const approx = forecast.isApproximate ? '~' : '';
-        this.popForecastRemEl.textContent = `${approx}${formatClockRemaining(forecast.predictedRemainingWallSec)} left`;
-        const hasDiff = Math.abs(forecast.predictedRemainingSavedSec) >= 1;
-        this.popForecastDiffEl.hidden = !hasDiff;
-        this.popForecastDiffEl.textContent = hasDiff
-          ? `· ${formatSavedDeltaLabel(forecast.predictedRemainingSavedSec)}`
-          : '';
-        this.popForecastEndsEl.textContent = `Ends ${formatFinishTime(forecast.predictedRemainingWallSec)}`;
-      } else {
-        this.popForecastEl.hidden = true;
-      }
+    if (showForecast && forecast) {
+      refs.popForecastEl.hidden = false;
+      const approx = forecast.isApproximate ? '~' : '';
+      refs.popForecastRemEl.textContent = `${approx}${formatClockRemaining(forecast.predictedRemainingWallSec)} left`;
+      const hasDiff = Math.abs(forecast.predictedRemainingSavedSec) >= 1;
+      refs.popForecastDiffEl.hidden = !hasDiff;
+      refs.popForecastDiffEl.textContent = hasDiff
+        ? `· ${formatSavedDeltaLabel(forecast.predictedRemainingSavedSec)}`
+        : '';
+      refs.popForecastEndsEl.textContent = `Ends ${formatFinishTime(forecast.predictedRemainingWallSec)}`;
+    } else {
+      refs.popForecastEl.hidden = true;
     }
 
     this.syncInlineEta(state);
@@ -523,72 +433,53 @@ export class PlayerPill {
       this.fitOpen = false;
       this.searchOpen = false;
       this.lastFitChipsKey = '';
-      if (this.panelRefs) {
-        this.panelRefs.searchInputEl.value = '';
-        this.panelRefs.searchCountEl.textContent = '';
-        this.panelRefs.searchResultsEl.replaceChildren();
-        this.panelRefs.fitInputEl.value = '';
-        this.panelRefs.fitNoteEl.hidden = true;
-        this.panelRefs.fitNoteEl.textContent = '';
-      }
+      refs.cancelPendingSearch();
+      refs.searchInputEl.value = '';
+      refs.searchCountEl.textContent = '';
+      refs.searchResultsEl.replaceChildren();
+      refs.fitInputEl.value = '';
+      setLiveStatusNote(refs.fitNoteEl, '', '');
     }
 
-    if (this.panelRefs) {
-      this.lastFitChipsKey = syncPillPanelState({
-        refs: this.panelRefs,
-        enabled: state.enabled,
-        status: state.status,
-        hasCaptions: state.hasCaptions,
-        forecast: state.forecast,
-        videoTargetWpmOverride: state.videoTargetWpmOverride,
-        fitClamped: state.fitClamped,
-        recapSnippet: state.recapSnippet,
-        fitOpen: this.fitOpen,
-        searchOpen: this.searchOpen,
-        lastChipsKey: this.lastFitChipsKey,
-        onSelectFitChip: (targetSec) => {
-          const solved = this.callbacks.onApplyFitToTime?.(targetSec) ?? null;
-          if (solved && this.panelRefs) {
-            renderFitClampNote(this.panelRefs.fitNoteEl, solved);
-            if (solved.clamped === null) {
-              this.fitOpen = false;
-            }
-            this.renderNow();
+    this.lastFitChipsKey = syncPillPanelState({
+      refs,
+      enabled: state.enabled,
+      status: state.status,
+      hasCaptions: state.hasCaptions,
+      forecast: state.forecast,
+      videoTargetWpmOverride: state.videoTargetWpmOverride,
+      recapSnippet: state.recapSnippet,
+      fitOpen: this.fitOpen,
+      searchOpen: this.searchOpen,
+      lastChipsKey: this.lastFitChipsKey,
+      onSelectFitChip: (targetSec) => {
+        const solved = this.callbacks.onApplyFitToTime?.(targetSec) ?? null;
+        if (solved && this.refs) {
+          renderFitClampNote(this.refs.fitNoteEl, solved);
+          if (solved.clamped === null) {
+            this.fitOpen = false;
           }
-        },
-      });
-    }
+          this.renderNow();
+        }
+      },
+    });
 
-    if (this.controlsBody) {
-      this.controlsBody.dataset.dimmed = state.enabled ? 'false' : 'true';
-    }
-    if (this.powerBarBtn) {
-      this.powerBarBtn.setAttribute('aria-checked', state.enabled ? 'true' : 'false');
-    }
-    if (this.powerTitleEl) {
-      this.powerTitleEl.textContent =
-        state.status === 'manual_override' && state.enabled ? 'Resume Auto Pace' : 'Today Jr!';
-    }
-    if (this.powerLabelEl) {
-      this.powerLabelEl.textContent = state.enabled ? 'On' : 'Off';
-    }
+    refs.controlsBody.dataset.dimmed = state.enabled ? 'false' : 'true';
+    refs.powerBarBtn.setAttribute('aria-checked', state.enabled ? 'true' : 'false');
+    refs.powerTitleEl.textContent =
+      state.status === 'manual_override' && state.enabled ? 'Resume Auto Pace' : 'Today Jr!';
+    refs.powerLabelEl.textContent = state.enabled ? 'On' : 'Off';
 
-    if (this.popWpmEl) {
-      this.popWpmEl.textContent = wpmText;
-    }
-    if (this.popRange) {
-      this.popRange.value = String(state.targetWpm);
-      const frac = sliderFillPercent(state.targetWpm, 100, 360) / 100;
-      this.popRange.style.setProperty('--fill-frac', String(frac));
-    }
-    const atOptimal = isOptimalLearningWpm(state.targetWpm);
-    if (this.popResetBtn) {
-      this.popResetBtn.hidden = atOptimal;
-    }
-    for (const [wpm, pBtn] of this.popPresetButtons.entries()) {
+    refs.popWpmEl.textContent = wpmText;
+    refs.popRange.value = String(state.targetWpm);
+    const frac = sliderFillPercent(state.targetWpm, 100, 360) / 100;
+    refs.popRange.style.setProperty('--fill-frac', String(frac));
+    refs.popResetBtn.hidden = isOptimalLearningWpm(state.targetWpm);
+
+    for (const [wpm, pBtn] of refs.popPresetButtons.entries()) {
       pBtn.setAttribute('aria-pressed', wpm === state.targetWpm ? 'true' : 'false');
     }
-    for (const [mode, btn] of this.modeButtons.entries()) {
+    for (const [mode, btn] of refs.modeButtons.entries()) {
       btn.setAttribute('aria-pressed', mode === state.silenceMode ? 'true' : 'false');
     }
   }
@@ -614,33 +505,16 @@ export class PlayerPill {
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.removeInlineEta();
-    this.host?.remove();
+    if (this.refs) {
+      this.refs.cancelPendingSearch();
+      this.refs.popPresetButtons.clear();
+      this.refs.modeButtons.clear();
+      this.refs.host.remove();
+      this.refs = null;
+    }
     document.getElementById(this.activeHostId)?.remove();
-    this.host = null;
     this.isFloatingMode = false;
     this.floatingVideoEl = null;
-    this.pillBtn = null;
-    this.wpmSpan = null;
-    this.rateSpan = null;
-    this.toastEl = null;
-    this.toastTitleEl = null;
-    this.toastQuoteEl = null;
-    this.panelRefs = null;
-    this.popoverEl = null;
-    this.popForecastEl = null;
-    this.popForecastRemEl = null;
-    this.popForecastDiffEl = null;
-    this.popForecastEndsEl = null;
-    this.controlsBody = null;
-    this.popWpmEl = null;
-    this.popRange = null;
-    this.popResetBtn = null;
-    this.popPresetButtons.clear();
-    this.modeButtons.clear();
-    this.recapBtn = null;
-    this.powerBarBtn = null;
-    this.powerTitleEl = null;
-    this.powerLabelEl = null;
   }
 
   public destroy(): void {

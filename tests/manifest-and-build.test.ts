@@ -115,7 +115,9 @@ function verifyCommonBundle(
 
   // Verify action popup, welcome page, and options page assets exist
   expect(existsSync(resolve(outDir, manifest.action.default_popup))).toBe(true);
-  expect(existsSync(resolve(outDir, 'popup/sliders.css'))).toBe(true);
+  expect(existsSync(resolve(outDir, 'shared/theme.css'))).toBe(true);
+  expect(existsSync(resolve(outDir, 'shared/controls.css'))).toBe(true);
+  expect(existsSync(resolve(outDir, 'popup/popup.css'))).toBe(true);
   expect(existsSync(resolve(outDir, 'popup/tools.css'))).toBe(true);
   expect(existsSync(resolve(outDir, 'welcome/welcome.html'))).toBe(true);
   expect(existsSync(resolve(outDir, 'welcome/welcome.js'))).toBe(true);

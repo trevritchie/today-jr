@@ -68,11 +68,6 @@ export function formatStatusLabel(status: ControllerStatus): { label: string; to
   }
 }
 
-export function clearResetConfirmationUi(resetStatsBtn: HTMLButtonElement): void {
-  resetStatsBtn.dataset.confirming = 'false';
-  resetStatsBtn.textContent = 'Reset';
-}
-
 export function renderSettingsView(
   els: PopupElements,
   currentSettings: TodayJrSettings,
@@ -200,6 +195,7 @@ export function renderTelemetryView(
     currentSettings: TodayJrSettings;
     lifetimeStats: LifetimeStats;
     prevChannel: ScopeTarget | null;
+    prevCategory: string | undefined;
     activeSiteContext: ActiveSiteContext | null;
     onClearResetConfirmation: () => void;
   },
@@ -253,7 +249,11 @@ export function renderTelemetryView(
     els.noVideoView.hidden = false;
     els.liveVideoView.hidden = true;
     els.forecastRow.hidden = true;
-    if (channelChanged || activeSiteContext?.permissionGranted) {
+    if (
+      channelChanged ||
+      params.prevCategory !== undefined ||
+      activeSiteContext?.permissionGranted
+    ) {
       renderSettingsView(els, currentSettings, nextChannel, activeSiteContext);
     }
     return nextChannel;
@@ -306,7 +306,7 @@ export function renderTelemetryView(
 
   els.manualOverrideBar.hidden = telemetry.status !== 'manual_override';
 
-  if (channelChanged || telemetry.category) {
+  if (channelChanged || telemetry.category !== params.prevCategory) {
     renderSettingsView(els, currentSettings, nextChannel, activeSiteContext, telemetry.category);
   }
   if (

@@ -1,3 +1,5 @@
+import { byId } from '../shared/dom-helpers';
+
 export interface OptionsElements {
   versionBadge: HTMLSpanElement;
   shortcutsBtn: HTMLButtonElement;
@@ -43,12 +45,6 @@ export interface OptionsElements {
   importFileInput: HTMLInputElement;
   resetAllSettingsBtn: HTMLButtonElement;
   backupStatusBanner: HTMLDivElement;
-}
-
-function byId<T extends HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`Missing options element #${id}`);
-  return el as T;
 }
 
 export function getOptionsElements(): OptionsElements {

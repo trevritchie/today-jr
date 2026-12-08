@@ -1,13 +1,18 @@
-import { formatClockRemaining } from '../core/time-format';
-import { computeSuggestedFitChips, parseTargetTimeInput } from '../core/target-time';
+import { parseTargetTimeInput } from '../core/target-time';
 import {
   ControllerStatus,
   DurationForecast,
   FitToTimeResult,
-  TargetTimeClamp,
-  TranscriptSearchHit,
   TranscriptSearchResult,
 } from '../core/types';
+import { isForecastControllable } from '../core/ui-helpers';
+import {
+  createDebouncedSearchController,
+  formatFitClampMessage,
+  renderQuickFitChips,
+  renderSearchHitList,
+  setLiveStatusNote,
+} from '../shared/live-tools-view';
 
 export interface PillPanelCallbacks {
   onApplyFitToTime?: (targetRemainingSec: number) => FitToTimeResult | null;
@@ -23,7 +28,6 @@ export interface PillPanelRefs {
   fitActiveChipBtn: HTMLButtonElement;
   fitPanelEl: HTMLDivElement;
   fitChipsEl: HTMLDivElement;
-  fitFormEl: HTMLFormElement;
   fitInputEl: HTMLInputElement;
   fitNoteEl: HTMLParagraphElement;
   searchToggleBtn: HTMLButtonElement;
@@ -31,110 +35,27 @@ export interface PillPanelRefs {
   searchInputEl: HTMLInputElement;
   searchCountEl: HTMLSpanElement;
   searchResultsEl: HTMLDivElement;
+  cancelPendingSearch: () => void;
 }
 
 export interface PillPanelHandlers {
   onToggleFit: () => void;
+  onClearFit: () => void;
   onToggleSearch: () => void;
   onAfterFitApplied: (result: FitToTimeResult) => void;
 }
 
-function setNote(noteEl: HTMLParagraphElement, text: string, tone: 'error' | 'info' | ''): void {
-  if (!text) {
-    noteEl.hidden = true;
-    noteEl.textContent = '';
-    delete noteEl.dataset.tone;
-    return;
-  }
-  noteEl.hidden = false;
-  noteEl.textContent = text;
-  if (tone) {
-    noteEl.dataset.tone = tone;
-  } else {
-    delete noteEl.dataset.tone;
-  }
-}
+const PILL_SEARCH_CLASSES = {
+  emptyClass: 'tj-search-empty',
+  hitClass: 'tj-search-hit',
+  timeClass: 'tj-hit-time',
+  textClass: 'tj-hit-text',
+  markClass: 'tj-hit-mark',
+};
 
 export function renderFitClampNote(noteEl: HTMLParagraphElement, result: FitToTimeResult): void {
-  if (result.clamped === 'fast') {
-    setNote(
-      noteEl,
-      `Fastest at ${result.maxSpeed.toFixed(2)}× cap: ${formatClockRemaining(result.predictedRemainingWallSec)} left.`,
-      'info',
-    );
-  } else if (result.clamped === 'slow') {
-    setNote(
-      noteEl,
-      `Slowest at ${result.minSpeed.toFixed(2)}× cap: ${formatClockRemaining(result.predictedRemainingWallSec)} left.`,
-      'info',
-    );
-  } else {
-    setNote(noteEl, '', '');
-  }
-}
-
-export function appendHitTextNodes(container: HTMLElement, hit: TranscriptSearchHit): void {
-  if (hit.before) {
-    container.appendChild(document.createTextNode(hit.before));
-  }
-  const mark = document.createElement('mark');
-  mark.className = 'tj-hit-mark';
-  mark.textContent = hit.match;
-  container.appendChild(mark);
-  if (hit.after) {
-    container.appendChild(document.createTextNode(hit.after));
-  }
-}
-
-export function renderTranscriptHitButtons(
-  resultsEl: HTMLDivElement,
-  countEl: HTMLSpanElement,
-  query: string,
-  result: TranscriptSearchResult,
-  onSelectTime: (startSec: number) => void,
-): void {
-  const trimmed = query.trim();
-  resultsEl.replaceChildren();
-
-  if (!trimmed) {
-    countEl.textContent = '';
-    return;
-  }
-
-  if (result.totalMatches === 0) {
-    countEl.textContent = '0';
-    const empty = document.createElement('div');
-    empty.className = 'tj-search-empty';
-    empty.textContent = 'No matching spoken words found.';
-    resultsEl.appendChild(empty);
-    return;
-  }
-
-  countEl.textContent =
-    result.totalMatches > result.hits.length
-      ? `${result.hits.length}/${result.totalMatches}`
-      : String(result.totalMatches);
-
-  for (const hit of result.hits) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'tj-search-hit';
-    btn.dataset.startSec = String(hit.startSec);
-
-    const timeSpan = document.createElement('span');
-    timeSpan.className = 'tj-hit-time';
-    timeSpan.textContent = hit.timestampLabel;
-
-    const textSpan = document.createElement('span');
-    textSpan.className = 'tj-hit-text';
-    appendHitTextNodes(textSpan, hit);
-
-    btn.append(timeSpan, textSpan);
-    btn.addEventListener('click', () => {
-      onSelectTime(hit.startSec);
-    });
-    resultsEl.appendChild(btn);
-  }
+  const msg = formatFitClampMessage(result);
+  setLiveStatusNote(noteEl, msg, msg ? 'info' : '');
 }
 
 /**
@@ -173,7 +94,7 @@ export function buildPillPanelDom(
   fitActiveChipBtn.title = 'Clear per-video Fit target and restore saved WPM';
   fitActiveChipBtn.hidden = true;
   fitActiveChipBtn.addEventListener('click', () => {
-    callbacks.onClearFitToTime?.();
+    handlers.onClearFit();
   });
 
   const fitPanelEl = document.createElement('div');
@@ -213,12 +134,12 @@ export function buildPillPanelDom(
     e.stopPropagation();
     const parsed = parseTargetTimeInput(fitInputEl.value);
     if (!parsed.ok) {
-      setNote(fitNoteEl, parsed.error, 'error');
+      setLiveStatusNote(fitNoteEl, parsed.error, 'error');
       return;
     }
     const solved = callbacks.onApplyFitToTime?.(parsed.targetRemainingSec) ?? null;
     if (!solved) {
-      setNote(fitNoteEl, 'Play a captioned video to fit target time.', 'error');
+      setLiveStatusNote(fitNoteEl, 'Play a captioned video to fit target time.', 'error');
       return;
     }
     renderFitClampNote(fitNoteEl, solved);
@@ -260,27 +181,41 @@ export function buildPillPanelDom(
   searchResultsEl.className = 'tj-search-results';
   searchResultsEl.setAttribute('aria-label', 'Transcript search results');
 
+  const searchController = createDebouncedSearchController({
+    delayMs: 60,
+    maxResults: 40,
+    runSearch: async (query, maxResults) =>
+      callbacks.onSearchTranscript?.(query, maxResults) ?? { totalMatches: 0, hits: [] },
+    onResult: (query, result) => {
+      renderSearchHitList({
+        resultsEl: searchResultsEl,
+        countEl: searchCountEl,
+        query,
+        result,
+        classes: PILL_SEARCH_CLASSES,
+        onSelectTime: (sec) => {
+          callbacks.onSeekToTime?.(sec);
+        },
+      });
+    },
+  });
+
   searchInputEl.addEventListener('input', () => {
-    const result = callbacks.onSearchTranscript?.(searchInputEl.value, 30) ?? {
-      totalMatches: 0,
-      hits: [],
-    };
-    renderTranscriptHitButtons(
-      searchResultsEl,
-      searchCountEl,
-      searchInputEl.value,
-      result,
-      (sec) => {
-        callbacks.onSeekToTime?.(sec);
-      },
-    );
+    searchController.schedule(searchInputEl.value);
   });
 
   searchInputEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       const firstHit = searchResultsEl.querySelector('.tj-search-hit') as HTMLButtonElement | null;
-      firstHit?.click();
+      if (firstHit) {
+        firstHit.click();
+      } else {
+        void (async () => {
+          await searchController.runImmediate(searchInputEl.value);
+          (searchResultsEl.querySelector('.tj-search-hit') as HTMLButtonElement | null)?.click();
+        })();
+      }
     }
   });
 
@@ -293,7 +228,6 @@ export function buildPillPanelDom(
     fitActiveChipBtn,
     fitPanelEl,
     fitChipsEl,
-    fitFormEl,
     fitInputEl,
     fitNoteEl,
     searchToggleBtn,
@@ -301,6 +235,7 @@ export function buildPillPanelDom(
     searchInputEl,
     searchCountEl,
     searchResultsEl,
+    cancelPendingSearch: () => searchController.cancel(),
   };
 }
 
@@ -311,7 +246,6 @@ export function syncPillPanelState(params: {
   hasCaptions: boolean;
   forecast: DurationForecast | null;
   videoTargetWpmOverride: number | null;
-  fitClamped: TargetTimeClamp;
   recapSnippet: string | null;
   fitOpen: boolean;
   searchOpen: boolean;
@@ -332,14 +266,7 @@ export function syncPillPanelState(params: {
     onSelectFitChip,
   } = params;
 
-  const isControllable =
-    enabled &&
-    hasCaptions &&
-    status !== 'disabled' &&
-    status !== 'channel_ignored' &&
-    status !== 'category_ignored' &&
-    status !== 'music_bypass' &&
-    status !== 'ad_bypass';
+  const isControllable = hasCaptions && isForecastControllable(enabled, status);
 
   if (status === 'slow_recap' && recapSnippet) {
     refs.recapPeekEl.hidden = false;
@@ -359,28 +286,19 @@ export function syncPillPanelState(params: {
     );
   }
 
-  refs.fitToggleBtn.hidden = !isControllable || showFitActive;
+  refs.fitToggleBtn.hidden = !isControllable;
   refs.fitToggleBtn.setAttribute('aria-expanded', fitOpen && isControllable ? 'true' : 'false');
   refs.fitPanelEl.hidden = !(fitOpen && isControllable);
 
   let nextChipsKey = lastChipsKey;
   if (fitOpen && isControllable && forecast) {
-    const chips = computeSuggestedFitChips(forecast.rawRemainingSec);
-    nextChipsKey = chips.map((c) => c.targetSec).join(',');
-    if (nextChipsKey !== lastChipsKey) {
-      refs.fitChipsEl.replaceChildren();
-      refs.fitChipsEl.hidden = chips.length === 0;
-      for (const chip of chips) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'tj-chip-btn';
-        btn.textContent = chip.label;
-        btn.addEventListener('click', () => {
-          onSelectFitChip(chip.targetSec);
-        });
-        refs.fitChipsEl.appendChild(btn);
-      }
-    }
+    nextChipsKey = renderQuickFitChips(
+      refs.fitChipsEl,
+      forecast.rawRemainingSec,
+      'tj-chip-btn',
+      lastChipsKey,
+      onSelectFitChip,
+    );
   }
 
   refs.searchToggleBtn.hidden = !hasCaptions;

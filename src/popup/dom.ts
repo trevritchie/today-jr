@@ -1,3 +1,5 @@
+import { byId } from '../shared/dom-helpers';
+
 export interface PopupElements {
   appRoot: HTMLElement;
   masterStateLabel: HTMLSpanElement;
@@ -32,7 +34,6 @@ export interface PopupElements {
   popupFitChips: HTMLDivElement;
   popupFitForm: HTMLFormElement;
   popupFitInput: HTMLInputElement;
-  popupFitApplyBtn: HTMLButtonElement;
   popupFitStatus: HTMLParagraphElement;
   popupSearchPanel: HTMLDivElement;
   popupSearchInput: HTMLInputElement;
@@ -79,12 +80,6 @@ export interface PopupElements {
   openOptionsBtn: HTMLButtonElement;
 }
 
-function byId<T extends HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`Missing popup element #${id}`);
-  return el as T;
-}
-
 export function getPopupElements(): PopupElements {
   return {
     appRoot: byId<HTMLElement>('appRoot'),
@@ -120,7 +115,6 @@ export function getPopupElements(): PopupElements {
     popupFitChips: byId<HTMLDivElement>('popupFitChips'),
     popupFitForm: byId<HTMLFormElement>('popupFitForm'),
     popupFitInput: byId<HTMLInputElement>('popupFitInput'),
-    popupFitApplyBtn: byId<HTMLButtonElement>('popupFitApplyBtn'),
     popupFitStatus: byId<HTMLParagraphElement>('popupFitStatus'),
     popupSearchPanel: byId<HTMLDivElement>('popupSearchPanel'),
     popupSearchInput: byId<HTMLInputElement>('popupSearchInput'),

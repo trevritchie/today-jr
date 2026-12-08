@@ -23,6 +23,7 @@ import {
   requestOriginPermissions,
 } from '../shared/browser-api';
 import { getAppVersion } from '../shared/app-version';
+import { TwoStepConfirmHandle, wireTwoStepConfirm } from '../shared/dom-helpers';
 import { createSettingsWriter, loadSettings, onSettingsChanged } from '../shared/settings-store';
 import { getGrantedGenericOrigins, normalizeUserSiteInput } from '../shared/site-permissions';
 import { getOptionsElements } from './dom';
@@ -45,17 +46,8 @@ let grantedOrigins: string[] = [];
 let pendingImportOrigins: string[] = [];
 let activeRuleFilter: RuleFilter = 'all';
 let ruleSearchQuery = '';
-let resetConfirmTimer: number | null = null;
+let resetAllConfirm: TwoStepConfirmHandle | null = null;
 let unsubscribeSettings: (() => void) | null = null;
-
-function clearResetConfirmation(): void {
-  if (resetConfirmTimer !== null) {
-    window.clearTimeout(resetConfirmTimer);
-    resetConfirmTimer = null;
-  }
-  els.resetAllSettingsBtn.dataset.confirming = 'false';
-  els.resetAllSettingsBtn.textContent = 'Reset All Settings';
-}
 
 function setAddSiteError(message: string | null): void {
   if (!message) {
@@ -392,22 +384,17 @@ function wireEventListeners(): void {
     void handleImportFile(file);
   });
 
-  els.resetAllSettingsBtn.addEventListener('click', () => {
-    if (els.resetAllSettingsBtn.dataset.confirming !== 'true') {
-      els.resetAllSettingsBtn.dataset.confirming = 'true';
-      els.resetAllSettingsBtn.textContent = 'Confirm Reset?';
-      resetConfirmTimer = window.setTimeout(() => {
-        clearResetConfirmation();
-      }, 4000);
-      return;
-    }
-
-    clearResetConfirmation();
-    saveSettings({ ...DEFAULT_SETTINGS }, true);
-    setBackupStatus({
-      tone: 'success',
-      message: 'All global settings and channel rules have been reset to defaults.',
-    });
+  resetAllConfirm = wireTwoStepConfirm(els.resetAllSettingsBtn, {
+    defaultText: 'Reset All Settings',
+    confirmText: 'Confirm Reset?',
+    timeoutMs: 4000,
+    onConfirm: () => {
+      saveSettings({ ...DEFAULT_SETTINGS }, true);
+      setBackupStatus({
+        tone: 'success',
+        message: 'All global settings and channel rules have been reset to defaults.',
+      });
+    },
   });
 
   unsubscribeSettings = onSettingsChanged((merged) => {
@@ -430,7 +417,7 @@ function wireEventListeners(): void {
 
   window.addEventListener('pagehide', () => {
     void settingsWriter.flush();
-    clearResetConfirmation();
+    resetAllConfirm?.clear();
     unsubscribeSettings?.();
     unsubscribeSettings = null;
     ext.permissions?.onAdded?.removeListener?.(handlePermChange);

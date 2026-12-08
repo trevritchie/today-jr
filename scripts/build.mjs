@@ -58,12 +58,14 @@ async function buildExtension() {
   const manifest = createTargetManifest(baseManifest, pkg.version, target);
   writeFileSync(resolve(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
-  // Copy popup and welcome static assets
+  // Copy shared, popup, welcome, and options static assets
+  mkdirSync(resolve(outDir, 'shared'), { recursive: true });
+  cpSync(resolve(ROOT, 'src/shared/theme.css'), resolve(outDir, 'shared/theme.css'));
+  cpSync(resolve(ROOT, 'src/shared/controls.css'), resolve(outDir, 'shared/controls.css'));
+
   mkdirSync(resolve(outDir, 'popup'), { recursive: true });
   cpSync(resolve(ROOT, 'src/popup/popup.html'), resolve(outDir, 'popup/popup.html'));
-  cpSync(resolve(ROOT, 'src/popup/tokens.css'), resolve(outDir, 'popup/tokens.css'));
   cpSync(resolve(ROOT, 'src/popup/popup.css'), resolve(outDir, 'popup/popup.css'));
-  cpSync(resolve(ROOT, 'src/popup/sliders.css'), resolve(outDir, 'popup/sliders.css'));
   cpSync(resolve(ROOT, 'src/popup/tools.css'), resolve(outDir, 'popup/tools.css'));
 
   mkdirSync(resolve(outDir, 'welcome'), { recursive: true });

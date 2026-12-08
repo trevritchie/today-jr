@@ -35,6 +35,16 @@ interface RuleRowItem {
   override?: ChannelOverride;
 }
 
+interface RuleRowSpec {
+  datasetKey: 'categoryRule' | 'ruleId' | 'origin';
+  datasetValue: string;
+  name: string;
+  scopeLabel?: string;
+  badge?: { kind: 'custom' | 'paused'; label: string };
+  metaText: string;
+  buttons: HTMLButtonElement[];
+}
+
 function createActionButton(
   text: string,
   className: string,
@@ -48,6 +58,56 @@ function createActionButton(
   btn.setAttribute('aria-label', ariaLabel);
   btn.addEventListener('click', onClick);
   return btn;
+}
+
+function renderRuleRow(spec: RuleRowSpec): HTMLLIElement {
+  const li = document.createElement('li');
+  li.className = 'list-row';
+  li.dataset[spec.datasetKey] = spec.datasetValue;
+
+  const info = document.createElement('div');
+  info.className = 'row-info';
+
+  const nameEl = document.createElement('span');
+  nameEl.className = 'row-name';
+  nameEl.textContent = spec.name;
+
+  if (spec.scopeLabel || spec.badge) {
+    const titleLine = document.createElement('div');
+    titleLine.className = 'row-title-line';
+    titleLine.append(nameEl);
+
+    if (spec.scopeLabel) {
+      const scopeTag = document.createElement('span');
+      scopeTag.className = 'scope-tag';
+      scopeTag.textContent = spec.scopeLabel;
+      titleLine.append(scopeTag);
+    }
+
+    if (spec.badge) {
+      const badge = document.createElement('span');
+      badge.className = 'rule-badge';
+      badge.dataset.kind = spec.badge.kind;
+      badge.textContent = spec.badge.label;
+      titleLine.append(badge);
+    }
+
+    info.append(titleLine);
+  } else {
+    info.append(nameEl);
+  }
+
+  const meta = document.createElement('span');
+  meta.className = 'row-meta';
+  meta.textContent = spec.metaText;
+  info.append(meta);
+
+  const actions = document.createElement('div');
+  actions.className = 'row-actions';
+  actions.append(...spec.buttons);
+
+  li.append(info, actions);
+  return li;
 }
 
 export function renderAdvancedControls(els: OptionsElements, settings: TodayJrSettings): void {
@@ -138,73 +198,47 @@ export function renderCategoryRulesSection(
   }
 
   els.categoryRulesEmptyState.hidden = true;
-  const rows: HTMLLIElement[] = [];
-
-  for (const rule of rules) {
-    const li = document.createElement('li');
-    li.className = 'list-row';
-    li.dataset.categoryRule = rule.category;
-
-    const info = document.createElement('div');
-    info.className = 'row-info';
-
-    const titleLine = document.createElement('div');
-    titleLine.className = 'row-title-line';
-
-    const nameEl = document.createElement('span');
-    nameEl.className = 'row-name';
-    nameEl.textContent = rule.category;
-
-    const badge = document.createElement('span');
-    badge.className = 'rule-badge';
-    badge.dataset.kind = rule.mode === 'custom' ? 'custom' : 'paused';
-    badge.textContent = rule.mode === 'custom' ? 'Custom WPM' : 'Paused';
-
-    titleLine.append(nameEl, badge);
-
-    const meta = document.createElement('span');
-    meta.className = 'row-meta';
-    meta.textContent =
+  const rows = rules.map((rule) => {
+    const buttons: HTMLButtonElement[] =
       rule.mode === 'custom'
-        ? `Applies ${rule.targetWpm ?? settings.targetWpm} wpm when channel uses Global mode`
-        : 'Pauses Today Jr! at 1.00× when channel uses Global mode';
+        ? [
+            createActionButton(
+              '-5 wpm',
+              'btn-step',
+              `Decrease WPM for ${rule.category} by 5`,
+              () => {
+                handlers.onAdjustCategoryWpm(rule.category, -5);
+              },
+            ),
+            createActionButton(
+              '+5 wpm',
+              'btn-step',
+              `Increase WPM for ${rule.category} by 5`,
+              () => {
+                handlers.onAdjustCategoryWpm(rule.category, 5);
+              },
+            ),
+            createActionButton(
+              'Pause',
+              'btn-secondary btn-sm',
+              `Pause ${rule.category} videos at 1.0x`,
+              () => {
+                handlers.onToggleCategoryMode(rule.category, 'off');
+              },
+            ),
+          ]
+        : [
+            createActionButton(
+              'Custom WPM',
+              'btn-secondary btn-sm',
+              `Assign custom WPM for ${rule.category}`,
+              () => {
+                handlers.onToggleCategoryMode(rule.category, 'custom');
+              },
+            ),
+          ];
 
-    info.append(titleLine, meta);
-
-    const actions = document.createElement('div');
-    actions.className = 'row-actions';
-
-    if (rule.mode === 'custom') {
-      actions.append(
-        createActionButton('-5 wpm', 'btn-step', `Decrease WPM for ${rule.category} by 5`, () => {
-          handlers.onAdjustCategoryWpm(rule.category, -5);
-        }),
-        createActionButton('+5 wpm', 'btn-step', `Increase WPM for ${rule.category} by 5`, () => {
-          handlers.onAdjustCategoryWpm(rule.category, 5);
-        }),
-        createActionButton(
-          'Pause',
-          'btn-secondary btn-sm',
-          `Pause ${rule.category} videos at 1.0x`,
-          () => {
-            handlers.onToggleCategoryMode(rule.category, 'off');
-          },
-        ),
-      );
-    } else {
-      actions.append(
-        createActionButton(
-          'Custom WPM',
-          'btn-secondary btn-sm',
-          `Assign custom WPM for ${rule.category}`,
-          () => {
-            handlers.onToggleCategoryMode(rule.category, 'custom');
-          },
-        ),
-      );
-    }
-
-    actions.append(
+    buttons.push(
       createActionButton(
         'Remove',
         'btn-secondary btn-sm',
@@ -215,9 +249,21 @@ export function renderCategoryRulesSection(
       ),
     );
 
-    li.append(info, actions);
-    rows.push(li);
-  }
+    return renderRuleRow({
+      datasetKey: 'categoryRule',
+      datasetValue: rule.category,
+      name: rule.category,
+      badge: {
+        kind: rule.mode === 'custom' ? 'custom' : 'paused',
+        label: rule.mode === 'custom' ? 'Custom WPM' : 'Paused',
+      },
+      metaText:
+        rule.mode === 'custom'
+          ? `Applies ${rule.targetWpm ?? settings.targetWpm} wpm when channel uses Global mode`
+          : 'Pauses Today Jr! at 1.00× when channel uses Global mode',
+      buttons,
+    });
+  });
 
   els.categoryRulesList.replaceChildren(...rows);
 }
@@ -277,86 +323,56 @@ export function renderRulesList(
   }
 
   els.rulesEmptyState.hidden = true;
-  const rows: HTMLLIElement[] = [];
+  const rows = visible.map((item) => {
+    const buttons: HTMLButtonElement[] = item.override
+      ? [
+          createActionButton('-5 wpm', 'btn-step', `Decrease WPM for ${item.name} by 5`, () => {
+            handlers.onAdjustWpm(item.id, -5);
+          }),
+          createActionButton('+5 wpm', 'btn-step', `Increase WPM for ${item.name} by 5`, () => {
+            handlers.onAdjustWpm(item.id, 5);
+          }),
+          createActionButton(
+            'Pause',
+            'btn-secondary btn-sm',
+            `Pause Today Jr! on ${item.name}`,
+            () => {
+              handlers.onToggleMode(item.id, item.name, 'off');
+            },
+          ),
+        ]
+      : [
+          createActionButton(
+            'Customize',
+            'btn-secondary btn-sm',
+            `Switch ${item.name} to custom rule`,
+            () => {
+              handlers.onToggleMode(item.id, item.name, 'custom');
+            },
+          ),
+        ];
 
-  for (const item of visible) {
-    const li = document.createElement('li');
-    li.className = 'list-row';
-    li.dataset.ruleId = item.id;
-
-    const info = document.createElement('div');
-    info.className = 'row-info';
-
-    const titleLine = document.createElement('div');
-    titleLine.className = 'row-title-line';
-
-    const nameEl = document.createElement('span');
-    nameEl.className = 'row-name';
-    nameEl.textContent = item.name;
-
-    const scopeTag = document.createElement('span');
-    scopeTag.className = 'scope-tag';
-    scopeTag.textContent = item.scope === 'site' ? 'Website' : 'YouTube';
-
-    const badge = document.createElement('span');
-    badge.className = 'rule-badge';
-    badge.dataset.kind = item.kind;
-    badge.textContent = item.kind === 'custom' ? 'Custom' : 'Paused';
-
-    titleLine.append(nameEl, scopeTag, badge);
-
-    const meta = document.createElement('span');
-    meta.className = 'row-meta';
-    if (item.override) {
-      meta.textContent = `${item.override.targetWpm} wpm · ${item.override.minSpeed.toFixed(2)}× to ${item.override.maxSpeed.toFixed(2)}×`;
-    } else {
-      meta.textContent = 'Today Jr! is paused here (plays at 1.00×)';
-    }
-
-    info.append(titleLine, meta);
-
-    const actions = document.createElement('div');
-    actions.className = 'row-actions';
-
-    if (item.override) {
-      actions.append(
-        createActionButton('-5 wpm', 'btn-step', `Decrease WPM for ${item.name} by 5`, () => {
-          handlers.onAdjustWpm(item.id, -5);
-        }),
-        createActionButton('+5 wpm', 'btn-step', `Increase WPM for ${item.name} by 5`, () => {
-          handlers.onAdjustWpm(item.id, 5);
-        }),
-        createActionButton(
-          'Pause',
-          'btn-secondary btn-sm',
-          `Pause Today Jr! on ${item.name}`,
-          () => {
-            handlers.onToggleMode(item.id, item.name, 'off');
-          },
-        ),
-      );
-    } else {
-      actions.append(
-        createActionButton(
-          'Customize',
-          'btn-secondary btn-sm',
-          `Switch ${item.name} to custom rule`,
-          () => {
-            handlers.onToggleMode(item.id, item.name, 'custom');
-          },
-        ),
-      );
-    }
-
-    actions.append(
+    buttons.push(
       createActionButton('Remove', 'btn-secondary btn-sm', `Remove rule for ${item.name}`, () => {
         handlers.onRemoveRule(item.id, item.name);
       }),
     );
 
-    li.append(info, actions);
-    rows.push(li);
-  }
+    return renderRuleRow({
+      datasetKey: 'ruleId',
+      datasetValue: item.id,
+      name: item.name,
+      scopeLabel: item.scope === 'site' ? 'Website' : 'YouTube',
+      badge: {
+        kind: item.kind,
+        label: item.kind === 'custom' ? 'Custom' : 'Paused',
+      },
+      metaText: item.override
+        ? `${item.override.targetWpm} wpm · ${item.override.minSpeed.toFixed(2)}× to ${item.override.maxSpeed.toFixed(2)}×`
+        : 'Today Jr! is paused here (plays at 1.00×)',
+      buttons,
+    });
+  });
 
   els.rulesList.replaceChildren(...rows);
 }
@@ -374,9 +390,7 @@ export function renderSitesList(
   }
 
   els.sitesEmptyState.hidden = true;
-  const rows: HTMLLIElement[] = [];
-
-  for (const pattern of origins) {
+  const rows = origins.map((pattern) => {
     let displayHost: string;
     try {
       displayHost = new URL(pattern.slice(0, -1)).hostname || pattern;
@@ -384,39 +398,23 @@ export function renderSitesList(
       displayHost = pattern;
     }
 
-    const li = document.createElement('li');
-    li.className = 'list-row';
-    li.dataset.origin = pattern;
-
-    const info = document.createElement('div');
-    info.className = 'row-info';
-
-    const nameEl = document.createElement('span');
-    nameEl.className = 'row-name';
-    nameEl.textContent = displayHost;
-
-    const meta = document.createElement('span');
-    meta.className = 'row-meta';
-    meta.textContent = pattern;
-
-    info.append(nameEl, meta);
-
-    const actions = document.createElement('div');
-    actions.className = 'row-actions';
-    actions.append(
-      createActionButton(
-        'Remove Access',
-        'btn-secondary btn-sm',
-        `Revoke access for ${displayHost}`,
-        () => {
-          onRevoke(pattern);
-        },
-      ),
-    );
-
-    li.append(info, actions);
-    rows.push(li);
-  }
+    return renderRuleRow({
+      datasetKey: 'origin',
+      datasetValue: pattern,
+      name: displayHost,
+      metaText: pattern,
+      buttons: [
+        createActionButton(
+          'Remove Access',
+          'btn-secondary btn-sm',
+          `Revoke access for ${displayHost}`,
+          () => {
+            onRevoke(pattern);
+          },
+        ),
+      ],
+    });
+  });
 
   els.sitesList.replaceChildren(...rows);
 }

@@ -1,10 +1,5 @@
 import { getExt, openOptionsPage, openShortcutSettings } from '../shared/browser-api';
-
-function byId<T extends HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`Missing element #${id}`);
-  return el as T;
-}
+import { byId } from '../shared/dom-helpers';
 
 const cmdToggleKey = byId<HTMLElement>('cmdToggleKey');
 const cmdIncKey = byId<HTMLElement>('cmdIncKey');

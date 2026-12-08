@@ -27,6 +27,7 @@ import {
   requestOriginPermission,
   requestYouTubeHostPermission,
 } from '../shared/browser-api';
+import { TwoStepConfirmHandle, wireTwoStepConfirm } from '../shared/dom-helpers';
 import { createSettingsWriter, loadSettings, onSettingsChanged } from '../shared/settings-store';
 import { isYouTubeUrl, normalizeSiteOriginPattern } from '../shared/site-permissions';
 import {
@@ -39,7 +40,6 @@ import { getPopupElements } from './dom';
 import { createPopupLiveTools } from './live-tools';
 import {
   ActiveSiteContext,
-  clearResetConfirmationUi,
   renderSettingsView,
   renderShortcutBadge,
   renderStatsView,
@@ -62,18 +62,14 @@ let unsubscribeSettings: (() => void) | null = null;
 let unsubscribeStats: (() => void) | null = null;
 let telemetryIntervalId: number | null = null;
 let quickPollTimer: number | null = null;
-let resetConfirmTimer: number | null = null;
+let resetStatsConfirm: TwoStepConfirmHandle | null = null;
 
 const liveTools = createPopupLiveTools(els, (nextTelemetry) => {
   applyTelemetry(nextTelemetry);
 });
 
 function clearResetConfirmation(): void {
-  if (resetConfirmTimer !== null) {
-    window.clearTimeout(resetConfirmTimer);
-    resetConfirmTimer = null;
-  }
-  clearResetConfirmationUi(els.resetStatsBtn);
+  resetStatsConfirm?.clear();
 }
 
 function getDisplayedSettings(): TodayJrSettings {
@@ -98,6 +94,7 @@ function applyTelemetry(
   telemetry: VideoTelemetry | null,
   emptyMessage = DEFAULT_EMPTY_MESSAGE,
 ): void {
+  const prevCategory = lastTelemetry?.category;
   lastTelemetry = telemetry;
   activeChannel = renderTelemetryView(els, {
     telemetry,
@@ -105,6 +102,7 @@ function applyTelemetry(
     currentSettings,
     lifetimeStats,
     prevChannel: activeChannel,
+    prevCategory,
     activeSiteContext,
     onClearResetConfirmation: clearResetConfirmation,
   });
@@ -406,27 +404,22 @@ function wireEventListeners(): void {
     });
   });
 
-  els.resetStatsBtn.addEventListener('click', () => {
-    if (els.resetStatsBtn.dataset.confirming !== 'true') {
-      els.resetStatsBtn.dataset.confirming = 'true';
-      els.resetStatsBtn.textContent = 'Confirm?';
-      resetConfirmTimer = window.setTimeout(() => {
-        clearResetConfirmation();
-      }, 4000);
-      return;
-    }
-
-    clearResetConfirmation();
-    void (async () => {
-      try {
-        const res = (await getExt().runtime.sendMessage({ type: 'TJ_RESET_STATS' })) as
-          { ok?: boolean; stats?: LifetimeStats } | undefined;
-        lifetimeStats = res?.stats ?? createEmptyLifetimeStats();
-      } catch {
-        lifetimeStats = await resetLifetimeStats();
-      }
-      renderStats();
-    })();
+  resetStatsConfirm = wireTwoStepConfirm(els.resetStatsBtn, {
+    defaultText: 'Reset',
+    confirmText: 'Confirm?',
+    timeoutMs: 4000,
+    onConfirm: () => {
+      void (async () => {
+        try {
+          const res = (await getExt().runtime.sendMessage({ type: 'TJ_RESET_STATS' })) as
+            { ok?: boolean; stats?: LifetimeStats } | undefined;
+          lifetimeStats = res?.stats ?? createEmptyLifetimeStats();
+        } catch {
+          lifetimeStats = await resetLifetimeStats();
+        }
+        renderStats();
+      })();
+    },
   });
 
   for (const btn of els.channelModeButtons) {
@@ -482,10 +475,7 @@ function wireEventListeners(): void {
       window.clearTimeout(quickPollTimer);
       quickPollTimer = null;
     }
-    if (resetConfirmTimer !== null) {
-      window.clearTimeout(resetConfirmTimer);
-      resetConfirmTimer = null;
-    }
+    clearResetConfirmation();
   });
 
   els.customizeShortcutsBtn.addEventListener('click', () => {

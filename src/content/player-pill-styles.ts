@@ -1,5 +1,16 @@
 export const PILL_STYLES = `
   :host {
+    --tj-accent: #ff0033;
+    --tj-accent-fill: #cc0029;
+    --tj-accent-soft: rgba(255, 0, 51, 0.16);
+    --tj-accent-border: rgba(255, 0, 51, 0.45);
+    --tj-accent-text: #ff708a;
+    --tj-text-primary: #f1f1f1;
+    --tj-text-secondary: #aaaaaa;
+    --tj-text-muted: #949494;
+    --tj-border: rgba(255, 255, 255, 0.14);
+    --tj-boost: #f5a623;
+    --tj-manual: #3ea6ff;
     display: inline-flex;
     align-items: center;
     height: 100%;
@@ -47,11 +58,11 @@ export const PILL_STYLES = `
     height: 26px;
     padding: 0 9px;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--tj-border);
     background: rgba(20, 20, 20, 0.72);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    color: #f1f1f1;
+    color: var(--tj-text-primary);
     font-family: inherit;
     font-size: 11.5px;
     line-height: 1;
@@ -72,7 +83,7 @@ export const PILL_STYLES = `
   .tj-preset-btn:focus-visible,
   .tj-reset-btn:focus-visible,
   .tj-power-bar:focus-visible {
-    outline: 2px solid #ff0033;
+    outline: 2px solid var(--tj-accent);
     outline-offset: 2px;
   }
 
@@ -82,20 +93,20 @@ export const PILL_STYLES = `
   }
 
   .tj-sep {
-    color: #909090;
+    color: var(--tj-text-muted);
   }
 
   .tj-wpm {
-    color: #aaaaaa;
+    color: var(--tj-text-secondary);
     font-weight: 500;
   }
 
   .tj-pill[data-state="boost"] .tj-rate {
-    color: #f5a623;
+    color: var(--tj-boost);
   }
 
   .tj-pill[data-state="manual"] .tj-rate {
-    color: #3ea6ff;
+    color: var(--tj-manual);
   }
 
   .tj-pill[data-state="inactive"] {
@@ -103,7 +114,7 @@ export const PILL_STYLES = `
   }
 
   .tj-pill[data-state="inactive"] .tj-rate {
-    color: #aaaaaa;
+    color: var(--tj-text-secondary);
   }
 
   .tj-compact .tj-wpm,
@@ -211,13 +222,14 @@ export const PILL_STYLES = `
 
   .tj-pop-forecast {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px 8px;
     padding-bottom: 7px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     font-size: 11px;
-    color: #aaaaaa;
+    color: var(--tj-text-secondary);
   }
 
   .tj-pop-forecast-left {
@@ -229,12 +241,12 @@ export const PILL_STYLES = `
   }
 
   .tj-pop-rem {
-    color: #f1f1f1;
+    color: var(--tj-text-primary);
     font-weight: 700;
   }
 
   .tj-pop-diff {
-    color: #ff708a;
+    color: var(--tj-accent-text);
     font-weight: 600;
   }
 
@@ -246,7 +258,7 @@ export const PILL_STYLES = `
   }
 
   .tj-pop-ends {
-    color: #aaaaaa;
+    color: var(--tj-text-secondary);
     font-weight: 500;
     white-space: nowrap;
     flex-shrink: 0;
@@ -525,11 +537,11 @@ export const PILL_STYLES = `
   }
 
   .tj-seg-btn:hover {
-    color: #f1f1f1;
+    color: var(--tj-text-primary);
   }
 
   .tj-seg-btn[aria-pressed="true"] {
-    background: #cc0029;
+    background: var(--tj-accent-fill);
     color: #ffffff;
   }
 
@@ -545,7 +557,7 @@ export const PILL_STYLES = `
     border-radius: 7px;
     border: 1px solid rgba(255, 255, 255, 0.1);
     background: rgba(255, 255, 255, 0.06);
-    color: #aaaaaa;
+    color: var(--tj-text-secondary);
     font-family: inherit;
     display: flex;
     flex-direction: column;
@@ -557,13 +569,13 @@ export const PILL_STYLES = `
 
   .tj-preset-btn:hover {
     background: rgba(255, 255, 255, 0.12);
-    color: #f1f1f1;
+    color: var(--tj-text-primary);
   }
 
   .tj-preset-btn[aria-pressed="true"] {
-    background: rgba(255, 0, 51, 0.16);
-    border-color: #ff0033;
-    color: #f1f1f1;
+    background: var(--tj-accent-soft);
+    border-color: var(--tj-accent);
+    color: var(--tj-text-primary);
   }
 
   .tj-preset-num {
@@ -784,7 +796,7 @@ export const PILL_STYLES = `
   .tj-power-title {
     font-size: 12px;
     font-weight: 700;
-    color: #f1f1f1;
+    color: var(--tj-text-primary);
   }
 
   .tj-power-status {
@@ -796,7 +808,7 @@ export const PILL_STYLES = `
   .tj-power-label {
     font-size: 11px;
     font-weight: 600;
-    color: #aaaaaa;
+    color: var(--tj-text-secondary);
   }
 
   .tj-switch-track {
@@ -804,7 +816,7 @@ export const PILL_STYLES = `
     width: 32px;
     height: 18px;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--tj-border);
     background: #3f3f3f;
     transition: background-color 140ms ease, border-color 140ms ease;
   }
@@ -822,8 +834,8 @@ export const PILL_STYLES = `
   }
 
   .tj-power-bar[aria-checked="true"] .tj-switch-track {
-    background: #ff0033;
-    border-color: #ff0033;
+    background: var(--tj-accent);
+    border-color: var(--tj-accent);
   }
 
   .tj-power-bar[aria-checked="true"] .tj-switch-track::after {

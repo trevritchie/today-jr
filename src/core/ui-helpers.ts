@@ -38,6 +38,23 @@ export function isOptimalLearningWpm(wpm: number): boolean {
   return Math.round(wpm) === OPTIMAL_LEARNING_WPM;
 }
 
+/**
+ * Returns true when interactive Fit-to-Time and duration-forecast controls apply to playback.
+ */
+export function isForecastControllable(
+  enabled: boolean,
+  status: ControllerStatus | undefined,
+): boolean {
+  return (
+    enabled &&
+    status !== 'disabled' &&
+    status !== 'channel_ignored' &&
+    status !== 'category_ignored' &&
+    status !== 'music_bypass' &&
+    status !== 'ad_bypass'
+  );
+}
+
 export interface DualSpeedBoundsResult {
   minSpeed: number;
   maxSpeed: number;
