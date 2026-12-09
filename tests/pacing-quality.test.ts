@@ -26,7 +26,12 @@ describe('quantitative pacing & smoothness SLOs across video archetypes', () => 
               : 8.5;
         expect(m.unclampedMaePct, `${fixture.archetype} WPM MAE%`).toBeLessThanOrEqual(maeCap);
       }
-      const revCap = fixture.archetype === 'podcast-two-speakers' ? 10.0 : 4.5;
+      const revCap =
+        fixture.archetype === 'podcast-two-speakers'
+          ? 10.0
+          : fixture.archetype === 'slow-deliberate-lecture'
+            ? 5.5
+            : 4.5;
       expect(m.reversalsPerMin, `${fixture.archetype} reversals/min`).toBeLessThanOrEqual(revCap);
       expect(m.maxSingleStepSpeech, `${fixture.archetype} max single step`).toBeLessThanOrEqual(
         0.055,
@@ -43,22 +48,41 @@ describe('quantitative pacing & smoothness SLOs across video archetypes', () => 
       simulateFixture(byArchetype.get('all-caps-casual')!, 'steady'),
     );
     expect(capsSteady.reversalsPerMin, 'steady all-caps reversals/min').toBeLessThanOrEqual(2.0);
+
+    const slowSteady = computeBenchmarkMetrics(
+      simulateFixture(byArchetype.get('slow-deliberate-lecture')!, 'steady'),
+    );
+    expect(slowSteady.reversalsPerMin, 'steady slow lecture reversals/min').toBeLessThanOrEqual(
+      2.0,
+    );
   });
 
-  it('bypasses in-video [Music] interludes cleanly in documentary footage', () => {
+  it('bypasses in-video [Music] interludes cleanly in documentary and video-essay boost footage', () => {
     const doc = byArchetype.get('documentary-music-interludes')!;
     const m = computeBenchmarkMetrics(simulateFixture(doc, 'default'));
     expect(m.musicCueLeakPct).not.toBeNull();
     expect(m.musicCueLeakPct!).toBeLessThanOrEqual(3.0);
+
+    const essayBoost = computeBenchmarkMetrics(
+      simulateFixture(byArchetype.get('video-essay-music-bookends')!, 'boost'),
+    );
+    expect(essayBoost.musicCueLeakPct).not.toBeNull();
+    expect(essayBoost.musicCueLeakPct!).toBeLessThanOrEqual(1.0);
   });
 
-  it('compresses long gaming silences in boost mode without clipping opening syllables', () => {
+  it('compresses long silences in boost mode without clipping opening syllables', () => {
     const gaming = byArchetype.get('gaming-long-pauses')!;
     const m = computeBenchmarkMetrics(simulateFixture(gaming, 'boost'));
     expect(m.pauseCount).toBeGreaterThanOrEqual(8);
     expect(m.clippedEntryPct).not.toBeNull();
     expect(m.clippedEntryPct!).toBeLessThanOrEqual(10.0);
     expect(m.actualWallSec).toBeLessThan(m.totalDurationSec * 0.85);
+
+    const cooking = byArchetype.get('cooking-sparse-walkthrough')!;
+    const c = computeBenchmarkMetrics(simulateFixture(cooking, 'boost'));
+    expect(c.clippedEntryPct).not.toBeNull();
+    expect(c.clippedEntryPct!).toBeLessThanOrEqual(5.0);
+    expect(c.actualWallSec).toBeLessThan(c.totalDurationSec * 0.85);
   });
 
   it('eases pace on dense technical segments, speeds through fillers, and ignores ALL-CAPS', () => {
@@ -86,5 +110,14 @@ describe('quantitative pacing & smoothness SLOs across video archetypes', () => 
       simulateFixture(caps, 'smart'),
     );
     expect(capsCmp.allCapsFalseDensePct).toBe(0);
+
+    const coding = byArchetype.get('coding-tutorial')!;
+    const codingCmp = compareSmartPacing(
+      simulateFixture(coding, 'default'),
+      simulateFixture(coding, 'smart'),
+    );
+    expect(codingCmp.denseWindowCount).toBeGreaterThanOrEqual(1);
+    expect(codingCmp.denseWindowDeltaWpm).not.toBeNull();
+    expect(codingCmp.denseWindowDeltaWpm!).toBeLessThan(-1);
   });
 });

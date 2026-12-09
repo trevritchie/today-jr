@@ -68,5 +68,47 @@
     "archetype": "conversational-vlog",
     "expectedCategory": "Autos & Vehicles",
     "notes": "Speeed: 61 Simple Things Everyone Should Have in Their Home (casual pacing + pauses)"
+  },
+  {
+    "id": "h4MhbkWJzKk",
+    "url": "https://www.youtube.com/watch?v=h4MhbkWJzKk",
+    "archetype": "manual-phrase-captions",
+    "expectedCategory": "Science & Technology",
+    "notes": "TED (Ben Goldacre): Battling Bad Science (human-authored phrase captions without word offsets)"
+  },
+  {
+    "id": "0ZJgIjIuY7U",
+    "url": "https://www.youtube.com/watch?v=0ZJgIjIuY7U",
+    "archetype": "coding-tutorial",
+    "expectedCategory": "Education",
+    "notes": "Web Dev Simplified: Learn useEffect In 13 Minutes (technical tokens + thinking pauses)"
+  },
+  {
+    "id": "cs8OYby6RrA",
+    "url": "https://www.youtube.com/watch?v=cs8OYby6RrA",
+    "archetype": "cooking-sparse-walkthrough",
+    "expectedCategory": "Howto & Style",
+    "notes": "Binging with Babish: One Pot Pastas (sparse narration + long cooking gaps)"
+  },
+  {
+    "id": "s86-Z-CbaHA",
+    "url": "https://www.youtube.com/watch?v=s86-Z-CbaHA",
+    "archetype": "video-essay-music-bookends",
+    "expectedCategory": "Science & Technology",
+    "notes": "Vsauce: The Banach-Tarski Paradox (music intro/mid-roll/outro bookends)"
+  },
+  {
+    "id": "5S5iZZEtTkg",
+    "url": "https://www.youtube.com/watch?v=5S5iZZEtTkg",
+    "archetype": "comedy-laughter-sfx",
+    "expectedCategory": "Comedy",
+    "notes": "John Mulaney: New in Town - Full Special (standup cadence + [Laughter]/[Applause] spans)"
+  },
+  {
+    "id": "YR1r_9yiKG4",
+    "url": "https://www.youtube.com/watch?v=YR1r_9yiKG4",
+    "archetype": "longform-speedrun-doc",
+    "expectedCategory": "Gaming",
+    "notes": "Summoning Salt: History of Mike Tyson's Punch-Out World Records (longform documentary)"
   }
 ]

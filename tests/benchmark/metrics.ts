@@ -79,7 +79,6 @@ function computeSpeechWindowStats(sim: SimulationResult): {
 } {
   const { samples, heardWords, actualTotalWallSec, effectiveSettings } = sim;
   const targetWpm = effectiveSettings.targetWpm;
-  const dt = samples.length > 1 ? samples[1].tWall - samples[0].tWall : 0.05;
 
   let speakingTicks = 0;
   let clampedMinTicks = 0;
@@ -95,9 +94,28 @@ function computeSpeechWindowStats(sim: SimulationResult): {
   const allRawWpms: number[] = [];
   const unclampedWpms: number[] = [];
 
+  const speechRuns: Array<{ wallStartSec: number; wallEndSec: number }> = [];
+  for (let i = 0; i < heardWords.length; i += 1) {
+    const hw = heardWords[i];
+    if (speechRuns.length === 0) {
+      speechRuns.push({ wallStartSec: hw.wallStartSec, wallEndSec: hw.wallEndSec });
+      continue;
+    }
+    const prevHw = heardWords[i - 1];
+    if (hw.mediaStartSec - prevHw.mediaEndSec <= 1.5) {
+      speechRuns[speechRuns.length - 1].wallEndSec = Math.max(
+        speechRuns[speechRuns.length - 1].wallEndSec,
+        hw.wallEndSec,
+      );
+    } else {
+      speechRuns.push({ wallStartSec: hw.wallStartSec, wallEndSec: hw.wallEndSec });
+    }
+  }
+
   if (actualTotalWallSec >= 5.0 && heardWords.length > 0) {
     let sampleCursor = 0;
     let wordCursor = 0;
+    let runCursor = 0;
 
     for (let wStart = 0; wStart + 5.0 <= actualTotalWallSec; wStart += 1.0) {
       const wEnd = wStart + 5.0;
@@ -111,14 +129,23 @@ function computeSpeechWindowStats(sim: SimulationResult): {
       ) {
         wordCursor += 1;
       }
+      while (runCursor < speechRuns.length && speechRuns[runCursor].wallEndSec <= wStart) {
+        runCursor += 1;
+      }
 
       let activeWallSec = 0;
+      for (let rIdx = runCursor; rIdx < speechRuns.length; rIdx += 1) {
+        const r = speechRuns[rIdx];
+        if (r.wallStartSec >= wEnd) break;
+        const overlap = Math.min(wEnd, r.wallEndSec) - Math.max(wStart, r.wallStartSec);
+        if (overlap > 0) activeWallSec += overlap;
+      }
+
       let winClampedTicks = 0;
       let winSpeakTicks = 0;
       for (let i = sampleCursor; i < samples.length && samples[i].tWall < wEnd; i += 1) {
         const s = samples[i];
         if (s.status !== 'speaking') continue;
-        activeWallSec += dt;
         winSpeakTicks += 1;
         if (
           s.appliedRate <= effectiveSettings.minSpeed + 0.01 ||
@@ -128,7 +155,7 @@ function computeSpeechWindowStats(sim: SimulationResult): {
         }
       }
 
-      if (activeWallSec < 2.5 || winSpeakTicks === 0) continue;
+      if (activeWallSec < 2.0 || winSpeakTicks === 0) continue;
 
       let effWords = 0;
       let rawWords = 0;
