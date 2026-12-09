@@ -5,3 +5,6 @@ dist-firefox/
 .DS_Store
 test-results/
 playwright-report/
+benchmarks/corpus/
+benchmarks/reports/
+benchmarks/.capture-profile/

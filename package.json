@@ -36,7 +36,10 @@
     "package:firefox": "npm run build:firefox && node scripts/package-zip.mjs --target=firefox",
     "package:source": "node scripts/package-source.mjs",
     "package:all": "npm run package && npm run package:firefox && npm run package:source",
-    "store-assets": "npm run build && node scripts/store-assets.mjs"
+    "store-assets": "npm run build && node scripts/store-assets.mjs",
+    "bench": "node scripts/bench.mjs",
+    "bench:capture": "node scripts/bench-capture.mjs",
+    "bench:browser": "npm run build && playwright test tests/e2e/benchmark-replay.spec.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

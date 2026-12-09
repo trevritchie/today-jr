@@ -4,7 +4,16 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'dist-firefox/**', 'node_modules/**', 'store-assets/**', 'docs/**'],
+    ignores: [
+      'dist/**',
+      'dist-firefox/**',
+      'node_modules/**',
+      'store-assets/**',
+      'docs/**',
+      'benchmarks/corpus/**',
+      'benchmarks/reports/**',
+      'benchmarks/.capture-profile/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

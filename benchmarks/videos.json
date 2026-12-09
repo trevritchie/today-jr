@@ -1,0 +1,72 @@
+[
+  {
+    "id": "aircAruvnKk",
+    "url": "https://www.youtube.com/watch?v=aircAruvnKk",
+    "archetype": "science-dense",
+    "expectedCategory": "Education",
+    "notes": "3Blue1Brown: But what is a neural network? (dense math/ML notation & steady explanation)"
+  },
+  {
+    "id": "g_IaVepNDT4",
+    "url": "https://www.youtube.com/watch?v=g_IaVepNDT4",
+    "archetype": "science-explainer",
+    "expectedCategory": "Science & Technology",
+    "notes": "Veritasium: What makes quantum computers SO powerful? (technical terms + conversational pacing)"
+  },
+  {
+    "id": "PN7YFKHOR9Y",
+    "url": "https://www.youtube.com/watch?v=PN7YFKHOR9Y",
+    "archetype": "gaming-pauses",
+    "expectedCategory": "Gaming",
+    "notes": "FightinCowboy: Elden Ring Walkthrough Part 1 (gameplay silences between callouts)"
+  },
+  {
+    "id": "dQw4w9WgXcQ",
+    "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    "archetype": "music-video",
+    "expectedCategory": "Music",
+    "notes": "Rick Astley: Never Gonna Give You Up (Music category bypass check at 1.00x)"
+  },
+  {
+    "id": "lXfEK8G8CUI",
+    "url": "https://www.youtube.com/watch?v=lXfEK8G8CUI",
+    "archetype": "documentary-music",
+    "expectedCategory": "Education",
+    "notes": "Kurzgesagt: How The Immune System ACTUALLY Works (dense narration + musical interludes)"
+  },
+  {
+    "id": "2h1E3hBu4AU",
+    "url": "https://www.youtube.com/watch?v=2h1E3hBu4AU",
+    "archetype": "slow-lecture",
+    "expectedCategory": "Education",
+    "notes": "MIT OpenCourseWare: Quantum Physics I Lecture 1 (slow deliberate academic speech + board pauses)"
+  },
+  {
+    "id": "x7X9w_GIm1s",
+    "url": "https://www.youtube.com/watch?v=x7X9w_GIm1s",
+    "archetype": "fast-tech",
+    "expectedCategory": "Science & Technology",
+    "notes": "Fireship: Python in 100 Seconds (rapid-fire technical delivery)"
+  },
+  {
+    "id": "dtp6b76pMak",
+    "url": "https://www.youtube.com/watch?v=dtp6b76pMak",
+    "archetype": "tech-review",
+    "expectedCategory": "Science & Technology",
+    "notes": "MKBHD: Apple Vision Pro Review (polished tech commentary)"
+  },
+  {
+    "id": "I845O57ZSy4",
+    "url": "https://www.youtube.com/watch?v=I845O57ZSy4",
+    "archetype": "podcast-multi-speaker",
+    "expectedCategory": "People & Blogs",
+    "notes": "Lex Fridman Podcast #309 with John Carmack (multi-speaker tempo contrast & deep technical talk)"
+  },
+  {
+    "id": "dwErtuGPXTE",
+    "url": "https://www.youtube.com/watch?v=dwErtuGPXTE",
+    "archetype": "conversational-vlog",
+    "expectedCategory": "Autos & Vehicles",
+    "notes": "Speeed: 61 Simple Things Everyone Should Have in Their Home (casual pacing + pauses)"
+  }
+]
