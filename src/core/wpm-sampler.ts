@@ -17,6 +17,13 @@ export interface SamplerConfig {
   priorFadeSec: number;
 }
 
+/**
+ * Natural inter-word slack (sec) allowed on top of a word's own duration. Longer silences that
+ * stay below `microPauseMaxSec` (dramatic beats, breaths) are not speech time, so they must not
+ * deflate the measured speaking pace.
+ */
+const INTRA_RUN_GAP_SLACK_SEC = 0.45;
+
 export const DEFAULT_SAMPLER_CONFIG: SamplerConfig = {
   lookbackSec: 3.0,
   lookaheadSec: 6.0,
@@ -251,10 +258,14 @@ function accumulateSpeechRuns(
     for (let j = runStartIdx; j < i; j += 1) {
       const w = windowWords[j];
       const origIdx = windowIndices[j];
+      const ownDur = Math.max(0.06, w.endSec - w.startSec);
       const wDur =
         j < i - 1
-          ? Math.max(0.06, windowWords[j + 1].startSec - w.startSec)
-          : Math.max(0.06, w.endSec - w.startSec);
+          ? Math.min(
+              Math.max(0.06, windowWords[j + 1].startSec - w.startSec),
+              ownDur + INTRA_RUN_GAP_SLACK_SEC,
+            )
+          : ownDur;
       const wMid = (w.startSec + w.endSec) * 0.5;
       const wWeight = triangularKernelWeight(wMid, currentTimeSec, config);
 

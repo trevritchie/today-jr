@@ -315,4 +315,25 @@ describe('SpeedController', () => {
     const nearMusic = ctrl.tick(musicStart - 0.8, 0.1);
     expect(nearMusic.status).toBe('music_bypass');
   });
+
+  it('reaches the exact speed floor and ceiling instead of stalling inside the hysteresis deadband', () => {
+    const runUntilSettled = (wpm: number): number => {
+      const ctrl = new SpeedController(DEFAULT_SETTINGS);
+      ctrl.setTimeline(makeTimeline(makeSteadyWords(0, 900, wpm)));
+      ctrl.onSeek(0.5);
+      let rate = 1.0;
+      let tMedia = 0.55;
+      for (let k = 0; k < 1200; k += 1) {
+        const res = ctrl.tick(tMedia, 0.05);
+        rate = res.appliedRate;
+        tMedia += 0.05 * rate;
+      }
+      return rate;
+    };
+
+    // 255 WPM -> wants 0.745x, floor is 0.75x (previously stranded at 0.80x)
+    expect(runUntilSettled(255)).toBeCloseTo(DEFAULT_SETTINGS.minSpeed, 2);
+    // 70 WPM -> wants 2.7x, ceiling is 2.25x (previously stranded near 2.1x)
+    expect(runUntilSettled(70)).toBeCloseTo(DEFAULT_SETTINGS.maxSpeed, 2);
+  });
 });

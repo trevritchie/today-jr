@@ -31,9 +31,15 @@ function quantizeRateWithHysteresis(
   currentQuantized: number,
   hysteresis: number,
   capToSingleStep = false,
+  bounds?: { min: number; max: number },
 ): number {
   const clampedTarget = clamp(target, 0.1, 4.0);
-  if (Math.abs(clampedTarget - currentQuantized) < hysteresis) {
+  // The deadband must never strand playback short of the user's own speed limits.
+  const approachingBound =
+    bounds !== undefined &&
+    ((clampedTarget <= bounds.min + 1e-6 && currentQuantized > clampedTarget) ||
+      (clampedTarget >= bounds.max - 1e-6 && currentQuantized < clampedTarget));
+  if (!approachingBound && Math.abs(clampedTarget - currentQuantized) < hysteresis) {
     return currentQuantized;
   }
   const snapped = Math.round(clampedTarget / STEP_SIZE) * STEP_SIZE;
@@ -154,6 +160,7 @@ export class SpeedController {
       this.appliedRate,
       effectiveHysteresis,
       desired.status === 'speaking' && dtWallSec <= 0.35,
+      { min: this.settings.minSpeed, max: this.settings.maxSpeed },
     );
     if (nextApplied !== this.appliedRate) {
       this.lastStepSign = Math.sign(nextApplied - this.appliedRate);
