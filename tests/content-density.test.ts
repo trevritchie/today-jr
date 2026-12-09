@@ -60,7 +60,7 @@ describe('content-density classification and window adjustments', () => {
       options: { discountFillers: true, easeTechnicalDensity: false },
     });
 
-    expect(res.multiplier).toBeGreaterThanOrEqual(0.8);
+    expect(res.multiplier).toBeGreaterThanOrEqual(0.88);
     expect(res.multiplier).toBeLessThan(0.93);
     expect(res.pacingCue).toBe('filler');
   });

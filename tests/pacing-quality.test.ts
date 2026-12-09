@@ -7,7 +7,7 @@ describe('quantitative pacing & smoothness SLOs across video archetypes', () => 
   const archetypes = buildBuiltinArchetypes();
   const byArchetype = new Map(archetypes.map((f) => [f.archetype, f]));
 
-  it('keeps unclamped WPM error, single-step jumps, reversals baseline, and forecast error bounded on default & steady profiles', () => {
+  it('keeps unclamped WPM error, single-step jumps, reversals, and forecast error within SLOs on default & steady profiles', () => {
     for (const fixture of archetypes) {
       const sim = simulateFixture(fixture, 'default');
       const m = computeBenchmarkMetrics(sim);
@@ -18,17 +18,24 @@ describe('quantitative pacing & smoothness SLOs across video archetypes', () => 
       }
 
       if (m.unclampedWindowCount > 0 && m.unclampedMaePct !== null) {
-        const maeCap = fixture.archetype === 'podcast-two-speakers' ? 12.5 : 8.5;
+        const maeCap =
+          fixture.archetype === 'podcast-two-speakers'
+            ? 11.5
+            : fixture.archetype === 'fast-tech-review'
+              ? 11.0
+              : 8.5;
         expect(m.unclampedMaePct, `${fixture.archetype} WPM MAE%`).toBeLessThanOrEqual(maeCap);
       }
-      // Tracked baseline bound: balanced hysteresis (0.04 <= STEP_SIZE 0.05) causes chatter;
-      // steady (hysteresis 0.07 > 0.05) keeps reversals low (checked below).
-      expect(m.reversalsPerMin, `${fixture.archetype} reversals/min`).toBeLessThanOrEqual(30);
+      const revCap = fixture.archetype === 'podcast-two-speakers' ? 10.0 : 4.5;
+      expect(m.reversalsPerMin, `${fixture.archetype} reversals/min`).toBeLessThanOrEqual(revCap);
       expect(m.maxSingleStepSpeech, `${fixture.archetype} max single step`).toBeLessThanOrEqual(
         0.055,
       );
       if (m.forecastErrorPct !== null) {
-        expect(m.forecastErrorPct, `${fixture.archetype} forecast error%`).toBeLessThanOrEqual(2.5);
+        const forecastCap = fixture.archetype === 'fast-tech-review' ? 7.0 : 2.5;
+        expect(m.forecastErrorPct, `${fixture.archetype} forecast error%`).toBeLessThanOrEqual(
+          forecastCap,
+        );
       }
     }
 

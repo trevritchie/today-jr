@@ -85,7 +85,7 @@ function isInsideMusicSpan(timeline: TranscriptTimeline, tSec: number): boolean 
 
 /**
  * Asymmetric triangular kernel peaking at `t + kernelPeakOffsetSec` (1.0)
- * and tapering to 0.35 at both window edges (`t - lookbackSec`, `t + lookaheadSec`).
+ * and tapering smoothly to 0.35 at both window edges (`t - lookbackSec`, `t + lookaheadSec`).
  */
 function triangularKernelWeight(
   posSec: number,
@@ -220,42 +220,38 @@ function accumulateSpeechRuns(
     const runDur = Math.max(0.08, last.endSec - first.startSec);
     unweightedActiveSec += runDur;
 
-    let runEffWords = 0;
-    let runFillerEffWords = 0;
-    let runRawWords = 0;
-    let runDensePoints = 0;
     for (let j = runStartIdx; j < i; j += 1) {
       const w = windowWords[j];
       const origIdx = windowIndices[j];
-      runEffWords += w.effectiveWords;
-      runRawWords += 1;
+      const wDur =
+        j < i - 1
+          ? Math.max(0.06, windowWords[j + 1].startSec - w.startSec)
+          : Math.max(0.06, w.endSec - w.startSec);
+      const wMid = (w.startSec + w.endSec) * 0.5;
+      const wWeight = triangularKernelWeight(wMid, currentTimeSec, config);
 
+      let fillerEff = w.effectiveWords;
       if (densityIndex) {
-        const fMult = densityIndex.fillerMultiplier[origIdx];
-        runFillerEffWords += computeFillerWordWeight(
+        fillerEff = computeFillerWordWeight(
           w.effectiveWords,
-          fMult,
+          densityIndex.fillerMultiplier[origIdx],
           Boolean(smartPacing?.discountFillers),
         );
         if (smartPacing?.easeTechnicalDensity) {
           const dScore = densityIndex.densityScore[origIdx];
           if (dScore > 0) {
-            runDensePoints += dScore;
+            weightedDensePoints += wWeight * dScore;
             denseTokenCount += 1;
           }
         }
-      } else {
-        runFillerEffWords += w.effectiveWords;
       }
+
+      weightedEffWords += wWeight * w.effectiveWords;
+      weightedFillerEffWords += wWeight * fillerEff;
+      weightedRawWords += wWeight;
+      weightedDurationSec += wWeight * wDur;
     }
 
-    const runMid = (first.startSec + last.endSec) * 0.5;
-    const weight = triangularKernelWeight(runMid, currentTimeSec, config);
-    weightedEffWords += weight * runEffWords;
-    weightedFillerEffWords += weight * runFillerEffWords;
-    weightedRawWords += weight * runRawWords;
-    weightedDensePoints += weight * runDensePoints;
-    weightedDurationSec += weight * runDur;
     runStartIdx = i;
   }
 

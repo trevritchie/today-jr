@@ -25,8 +25,8 @@ import {
 export const BENCHMARK_PROFILES: Record<BenchmarkProfileName, Partial<TodayJrSettings>> = {
   default: {
     targetWpm: 190,
-    minSpeed: 0.5,
-    maxSpeed: 2.5,
+    minSpeed: 0.75,
+    maxSpeed: 2.25,
     silenceMode: 'natural',
     responsiveness: 'balanced',
     autoSkipMusic: true,
@@ -35,8 +35,8 @@ export const BENCHMARK_PROFILES: Record<BenchmarkProfileName, Partial<TodayJrSet
   },
   boost: {
     targetWpm: 190,
-    minSpeed: 0.5,
-    maxSpeed: 2.5,
+    minSpeed: 0.75,
+    maxSpeed: 2.25,
     silenceMode: 'boost',
     silenceBoostSpeed: 2.2,
     responsiveness: 'balanced',
@@ -46,8 +46,8 @@ export const BENCHMARK_PROFILES: Record<BenchmarkProfileName, Partial<TodayJrSet
   },
   smart: {
     targetWpm: 190,
-    minSpeed: 0.5,
-    maxSpeed: 2.5,
+    minSpeed: 0.75,
+    maxSpeed: 2.25,
     silenceMode: 'natural',
     responsiveness: 'balanced',
     autoSkipMusic: true,
@@ -56,8 +56,8 @@ export const BENCHMARK_PROFILES: Record<BenchmarkProfileName, Partial<TodayJrSet
   },
   steady: {
     targetWpm: 190,
-    minSpeed: 0.5,
-    maxSpeed: 2.5,
+    minSpeed: 0.75,
+    maxSpeed: 2.25,
     silenceMode: 'natural',
     responsiveness: 'steady',
     autoSkipMusic: true,
@@ -66,8 +66,8 @@ export const BENCHMARK_PROFILES: Record<BenchmarkProfileName, Partial<TodayJrSet
   },
   snappy: {
     targetWpm: 190,
-    minSpeed: 0.5,
-    maxSpeed: 2.5,
+    minSpeed: 0.75,
+    maxSpeed: 2.25,
     silenceMode: 'natural',
     responsiveness: 'snappy',
     autoSkipMusic: true,

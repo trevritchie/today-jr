@@ -71,5 +71,5 @@ npm run build:firefox
 1. Load `dist-firefox/manifest.json` via `about:debugging#/runtime/this-firefox` -> **Load Temporary Add-on...** (or install the signed XPI).
 2. Open a captioned English desktop video on `https://www.youtube.com/watch?v=...` and start playback.
 3. Verify the compact Today Jr! speed pill appears inside `#movie_player .ytp-right-controls`, opens its popover on click, and adjusts playback rate smoothly toward `190 WPM`.
-4. Open the toolbar popup, drag both thumbs on the **Speed Limits** dual slider (`0.50x` to `2.50x`), toggle **Long Pauses** modes, and click **Customize** (opens Firefox's native Manage Extension Shortcuts view via `browser.commands.openShortcutSettings()`).
+4. Open the toolbar popup, drag both thumbs on the **Speed Limits** dual slider (`0.75x` to `2.25x`), toggle **Long Pauses** modes, and click **Customize** (opens Firefox's native Manage Extension Shortcuts view via `browser.commands.openShortcutSettings()`).
 5. Open a `"Music"` YouTube video or wait for an ad and confirm playback returns cleanly to `1.0x`.

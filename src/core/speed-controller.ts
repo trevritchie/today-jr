@@ -21,22 +21,27 @@ const RESPONSIVENESS_PROFILES: Record<
   PaceResponsiveness,
   { slewSpeech: number; slewSilence: number; slewPreBrake: number; hysteresis: number }
 > = {
-  steady: { slewSpeech: 0.12, slewSilence: 0.25, slewPreBrake: 1.0, hysteresis: 0.07 },
-  balanced: { slewSpeech: 0.2, slewSilence: 0.4, slewPreBrake: 1.25, hysteresis: 0.04 },
-  snappy: { slewSpeech: 0.35, slewSilence: 0.65, slewPreBrake: 1.6, hysteresis: 0.025 },
+  steady: { slewSpeech: 0.12, slewSilence: 0.25, slewPreBrake: 1.0, hysteresis: 0.08 },
+  balanced: { slewSpeech: 0.2, slewSilence: 0.4, slewPreBrake: 1.25, hysteresis: 0.06 },
+  snappy: { slewSpeech: 0.35, slewSilence: 0.65, slewPreBrake: 1.6, hysteresis: 0.05 },
 };
 
 function quantizeRateWithHysteresis(
   target: number,
   currentQuantized: number,
   hysteresis: number,
+  capToSingleStep = false,
 ): number {
   const clampedTarget = clamp(target, 0.1, 4.0);
   if (Math.abs(clampedTarget - currentQuantized) < hysteresis) {
     return currentQuantized;
   }
   const snapped = Math.round(clampedTarget / STEP_SIZE) * STEP_SIZE;
-  return Number(clamp(snapped, 0.1, 4.0).toFixed(2));
+  const bounded =
+    capToSingleStep && Math.abs(snapped - currentQuantized) > STEP_SIZE
+      ? currentQuantized + Math.sign(snapped - currentQuantized) * STEP_SIZE
+      : snapped;
+  return Number(clamp(bounded, 0.1, 4.0).toFixed(2));
 }
 
 function slewLimit(
@@ -61,6 +66,8 @@ export class SpeedController {
   private smoothedRate = 1.0;
   private appliedRate = 1.0;
   private lastSpeechTargetRate = 1.0;
+  private lastStepSign = 0;
+  private sinceLastStepWallSec = Number.POSITIVE_INFINITY;
 
   constructor(settings: TodayJrSettings = DEFAULT_SETTINGS) {
     this.settings = { ...settings };
@@ -78,6 +85,8 @@ export class SpeedController {
     this.smoothedRate = 1.0;
     this.appliedRate = 1.0;
     this.lastSpeechTargetRate = 1.0;
+    this.lastStepSign = 0;
+    this.sinceLastStepWallSec = Number.POSITIVE_INFINITY;
   }
 
   /**
@@ -90,6 +99,8 @@ export class SpeedController {
     this.appliedRate = Number(
       clamp(Math.round(desired.targetRate / STEP_SIZE) * STEP_SIZE, 0.1, 4.0).toFixed(2),
     );
+    this.lastStepSign = 0;
+    this.sinceLastStepWallSec = Number.POSITIVE_INFINITY;
     return {
       appliedRate: this.appliedRate,
       smoothedRate: this.smoothedRate,
@@ -115,17 +126,39 @@ export class SpeedController {
     const profile = this.getResponsivenessProfile();
     const desired = this.computeDesiredTarget(currentTimeSec);
 
+    this.sinceLastStepWallSec += Math.max(0, dtWallSec);
+    if (desired.status !== 'speaking') {
+      this.lastStepSign = 0;
+    }
+
     this.smoothedRate = slewLimit(
       this.smoothedRate,
       desired.targetRate,
       desired.slewRatePerSec,
       dtWallSec,
     );
-    this.appliedRate = quantizeRateWithHysteresis(
+
+    const pendingDir = Math.sign(this.smoothedRate - this.appliedRate);
+    const isReversalWithinDwell =
+      desired.status === 'speaking' &&
+      this.lastStepSign !== 0 &&
+      this.sinceLastStepWallSec <= 4.0 &&
+      pendingDir === -this.lastStepSign;
+    const effectiveHysteresis = isReversalWithinDwell
+      ? profile.hysteresis + 0.035
+      : profile.hysteresis;
+
+    const nextApplied = quantizeRateWithHysteresis(
       this.smoothedRate,
       this.appliedRate,
-      profile.hysteresis,
+      effectiveHysteresis,
+      desired.status === 'speaking' && dtWallSec <= 0.35,
     );
+    if (nextApplied !== this.appliedRate) {
+      this.lastStepSign = Math.sign(nextApplied - this.appliedRate);
+      this.sinceLastStepWallSec = 0;
+    }
+    this.appliedRate = nextApplied;
 
     return {
       appliedRate: this.appliedRate,

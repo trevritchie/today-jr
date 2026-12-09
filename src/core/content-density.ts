@@ -329,7 +329,7 @@ export function getContentDensityIndex(timeline: TranscriptTimeline): ContentDen
 }
 
 /**
- * Computes bounded effective-WPM adjustment for filler discount `[0.80, 1.00]` and clustered
+ * Computes bounded effective-WPM adjustment for filler discount `[0.88, 1.00]` and clustered
  * technical easing `[1.00, 1.18]` across an active lookahead speech window.
  */
 export function computeWindowSmartAdjustment(params: {
@@ -351,7 +351,7 @@ export function computeWindowSmartAdjustment(params: {
 
   const fillerRatio =
     options.discountFillers && weightedEffWords > 0
-      ? clamp(weightedFillerEffWords / weightedEffWords, 0.8, 1.0)
+      ? clamp(weightedFillerEffWords / weightedEffWords, 0.88, 1.0)
       : 1.0;
 
   const densityFraction = weightedRawWords > 0 ? weightedDensePoints / weightedRawWords : 0;

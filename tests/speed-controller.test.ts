@@ -38,11 +38,11 @@ function makeTimeline(
 }
 
 describe('SpeedController', () => {
-  it('defaults to 190 WPM research pace with 0.50x–2.50x bounds and supports slowing down to 0.10x', () => {
+  it('defaults to 190 WPM research pace with 0.75x-2.25x bounds and supports slowing down to 0.10x', () => {
     expect(DEFAULT_SETTINGS.targetWpm).toBe(OPTIMAL_LEARNING_WPM);
     expect(OPTIMAL_LEARNING_WPM).toBe(190);
-    expect(DEFAULT_SETTINGS.minSpeed).toBe(0.5);
-    expect(DEFAULT_SETTINGS.maxSpeed).toBe(2.5);
+    expect(DEFAULT_SETTINGS.minSpeed).toBe(0.75);
+    expect(DEFAULT_SETTINGS.maxSpeed).toBe(2.25);
     expect(DEFAULT_SETTINGS.showToolbarBadge).toBe(false);
     expect(sanitizeSettings({ showToolbarBadge: true }).showToolbarBadge).toBe(true);
 
@@ -223,5 +223,36 @@ describe('SpeedController', () => {
     const optDenseRes = denseEased.onSeek(4.0);
     expect(optDenseRes.pacingCue).toBe('dense');
     expect(optDenseRes.appliedRate).toBeLessThan(baseDenseRes.appliedRate);
+  });
+
+  it('prevents rapid 0.05x ping-pong reversals via Schmitt-trigger hysteresis and reversal dwell boost', () => {
+    // Alternate slightly slower/faster segments every ~1.5s around the 1.25x boundary
+    const words: WordToken[] = [];
+    let cursor = 0;
+    for (let block = 0; block < 16; block += 1) {
+      const wpm = block % 2 === 0 ? 155 : 148; // desired ~1.23x vs ~1.28x
+      const seg = makeSteadyWords(cursor, 5, wpm);
+      words.push(...seg);
+      cursor = seg[seg.length - 1].endSec + 0.02;
+    }
+
+    const ctrl = new SpeedController({ ...DEFAULT_SETTINGS, responsiveness: 'balanced' });
+    ctrl.setTimeline(makeTimeline(words));
+    ctrl.onSeek(1.0);
+
+    let prevRate = ctrl.tick(1.05, 0.05).appliedRate;
+    let prevSign = 0;
+    let reversals = 0;
+    for (let t = 1.1; t < cursor - 1; t += 0.05) {
+      const res = ctrl.tick(t, 0.05);
+      if (res.appliedRate !== prevRate) {
+        const sign = Math.sign(res.appliedRate - prevRate);
+        if (prevSign !== 0 && sign !== prevSign) reversals += 1;
+        prevSign = sign;
+        prevRate = res.appliedRate;
+      }
+    }
+
+    expect(reversals).toBeLessThanOrEqual(1);
   });
 });
