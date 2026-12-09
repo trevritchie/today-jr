@@ -21,7 +21,7 @@ Key features:
 - Predicted Adjusted Duration & Finish Time: simulates remaining video time and exact finish clock time live as you tune WPM or Long Pauses
 - Local Time-Saved Stats: tracks Today, 7 Days, and All-Time hours saved privately on your device with zero watch history
 - Research-backed 190 WPM default: keeps focus locked without cognitive overload, with a one-click reset pill whenever you experiment
-- 4 science-backed presets: 155 (Relaxed), 190 (Optimal), 235 (Brisk), and 270 (Rapid), plus fine +/-5 and +/-10 WPM controls
+- 4 science-backed presets: 155 (Relaxed), 190 (Study), 235 (Brisk), and 270 (Rapid), plus fine +/-5 and +/-10 WPM controls
 - Unified Speed Limits slider: defaults to 0.75x to 2.25x and adjusts anywhere from 0.10x to 4.00x
 - Long Pauses handling: leave silences over 3 seconds at Natural 1x, Skip Dead Air with Lookahead Pre-Braking (configurable Skip Speed), or Hold Speed
 - Slow-Mo Recap hotkey (Alt+Shift+Left) & Caption Peek: miss a fast phrase? Rewind 5 seconds slowly, see the spoken words you just missed, and automatically snap back to adaptive WPM once caught up

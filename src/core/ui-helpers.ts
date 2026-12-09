@@ -19,7 +19,7 @@ export const PACE_PRESETS = [
   },
   {
     wpm: OPTIMAL_LEARNING_WPM,
-    label: 'Optimal',
+    label: 'Study',
     hint: '190 WPM - Learning & retention sweet spot: curbs mind-wandering without cognitive overload',
   },
   {

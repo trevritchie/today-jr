@@ -26,7 +26,7 @@
 
 ## Key Features
 
-- **Research-Backed Default (`190 WPM`):** Defaults to **190 WPM** - calibrated around cognitive & instructional speed-listening research to curb mind-wandering without overloading working-memory retention - with a one-click **Study Sweet Spot** reset pill and 4 presets (`155 Relaxed`, `190 Optimal`, `235 Brisk`, `270 Rapid`).
+- **Research-Backed Default (`190 WPM`):** Defaults to **190 WPM** - calibrated around cognitive & instructional speed-listening research to curb mind-wandering without overloading working-memory retention - with a one-click **Study Sweet Spot** reset pill and 4 presets (`155 Relaxed`, `190 Study`, `235 Brisk`, `270 Rapid`).
 - **Lookahead WPM Pacing:** Pre-fetches timestamped captions and samples an asymmetric `9s` sliding window (`3s` lookback + `6s` lookahead) so playback adapts smoothly as speakers trade turns.
 - **Brave Shields & Privacy Compatible:** Uses caption timelines instead of `AudioContext` DSP, so strict anti-fingerprinting privacy shields never interfere.
 - **Smart Long Pauses:**

@@ -76,7 +76,7 @@ describe('optimal learning WPM helpers', () => {
     expect(isOptimalLearningWpm(200)).toBe(false);
     expect(PACE_PRESETS.map((p) => ({ wpm: p.wpm, label: p.label }))).toEqual([
       { wpm: 155, label: 'Relaxed' },
-      { wpm: 190, label: 'Optimal' },
+      { wpm: 190, label: 'Study' },
       { wpm: 235, label: 'Brisk' },
       { wpm: 270, label: 'Rapid' },
     ]);
