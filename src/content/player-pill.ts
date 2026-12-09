@@ -350,8 +350,12 @@ export class PlayerPill {
       return;
     }
 
-    const timeDisplay = document.querySelector('#movie_player .ytp-time-display');
-    if (!(timeDisplay instanceof HTMLElement)) {
+    const durationEl = document.querySelector('#movie_player .ytp-time-display .ytp-time-duration');
+    const timeContainer =
+      (durationEl?.parentElement instanceof HTMLElement ? durationEl.parentElement : null) ??
+      document.querySelector('#movie_player .ytp-time-display .ytp-time-wrapper') ??
+      document.querySelector('#movie_player .ytp-time-display');
+    if (!(timeContainer instanceof HTMLElement)) {
       this.removeInlineEta();
       return;
     }
@@ -359,18 +363,22 @@ export class PlayerPill {
     if (
       !this.inlineEtaEl ||
       !this.inlineEtaEl.isConnected ||
-      this.inlineEtaEl.parentElement !== timeDisplay
+      this.inlineEtaEl.parentElement !== timeContainer
     ) {
       document.getElementById(INLINE_ETA_ID)?.remove();
       const span = document.createElement('span');
       span.id = INLINE_ETA_ID;
+      span.style.display = 'inline';
       span.style.marginLeft = '6px';
       span.style.color = '#dddddd';
       span.style.opacity = '0.88';
       span.style.fontVariantNumeric = 'tabular-nums';
       span.style.fontSize = 'inherit';
+      span.style.lineHeight = 'inherit';
+      span.style.whiteSpace = 'nowrap';
+      span.style.flexShrink = '0';
       span.style.pointerEvents = 'auto';
-      timeDisplay.appendChild(span);
+      timeContainer.appendChild(span);
       this.inlineEtaEl = span;
     }
 

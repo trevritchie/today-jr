@@ -362,9 +362,11 @@ test('loads unpacked MV3 extension, adapts speed, preserves SPA pill dismissal, 
       expect(ytForecast.predictedRemainingWallSec).toBeLessThan(ytForecast.rawRemainingSec);
     }
 
-    // Opt-in to inline player timestamp ETA -> mounts cleanly, opt-out removes cleanly
+    // Opt-in to inline player timestamp ETA -> mounts cleanly inside .ytp-time-contents, opt-out removes cleanly
     await popupPage.locator('#showPlayerTimeLeftCheck').check();
-    await expect(watchPage.locator('#today-jr-time-eta')).toContainText('left', {
+    await expect(
+      watchPage.locator('#movie_player .ytp-time-contents > #today-jr-time-eta'),
+    ).toContainText('left', {
       timeout: 5000,
     });
     await popupPage.locator('#showPlayerTimeLeftCheck').uncheck();
