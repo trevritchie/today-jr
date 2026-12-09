@@ -84,15 +84,43 @@ function isInsideMusicSpan(timeline: TranscriptTimeline, tSec: number): boolean 
 }
 
 /**
+ * Returns true if any `music` non-speech span overlaps `[tSec, tSec + Math.max(0, leadSec)]`.
+ */
+export function isMusicSpanSoon(
+  timeline: TranscriptTimeline,
+  tSec: number,
+  leadSec: number,
+): boolean {
+  const spans = timeline.nonSpeechSpans;
+  const horizonEnd = tSec + Math.max(0, leadSec);
+  let lo = 0;
+  let hi = spans.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (spans[mid].endSec < tSec) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  for (let i = lo; i < spans.length && spans[i].startSec <= horizonEnd; i += 1) {
+    if (spans[i].kind === 'music' && spans[i].endSec >= tSec && spans[i].startSec <= horizonEnd) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Asymmetric triangular kernel peaking at `t + kernelPeakOffsetSec` (1.0)
- * and tapering smoothly to 0.35 at both window edges (`t - lookbackSec`, `t + lookaheadSec`).
+ * and tapering smoothly to 0.50 at both window edges (`t - lookbackSec`, `t + lookaheadSec`).
  */
 function triangularKernelWeight(
   posSec: number,
   currentTimeSec: number,
   cfg: SamplerConfig,
 ): number {
-  const minEdge = 0.35;
+  const minEdge = 0.5;
   const peak = currentTimeSec + cfg.kernelPeakOffsetSec;
   const leftStart = currentTimeSec - cfg.lookbackSec;
   const rightEnd = currentTimeSec + cfg.lookaheadSec;

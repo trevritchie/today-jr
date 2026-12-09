@@ -255,4 +255,64 @@ describe('SpeedController', () => {
 
     expect(reversals).toBeLessThanOrEqual(1);
   });
+
+  it('scales hysteresis proportionally at ~2.0x playback rate to suppress slow-speech hunting', () => {
+    // Alternate 96 WPM (~1.98x) and 88 WPM (~2.16x) blocks with brief 0.7s pauses
+    const words: WordToken[] = [];
+    let cursor = 0;
+    for (let block = 0; block < 12; block += 1) {
+      const wpm = block % 2 === 0 ? 96 : 88;
+      const seg = makeSteadyWords(cursor, 8, wpm);
+      words.push(...seg);
+      cursor = seg[seg.length - 1].endSec + 0.7;
+    }
+
+    const ctrl = new SpeedController({ ...DEFAULT_SETTINGS, responsiveness: 'balanced' });
+    ctrl.setTimeline(makeTimeline(words));
+    ctrl.onSeek(1.5);
+
+    let prevRate = ctrl.tick(1.55, 0.05).appliedRate;
+    let prevSign = 0;
+    let reversals = 0;
+    let tMedia = 1.6;
+    while (tMedia < cursor - 2.0) {
+      const res = ctrl.tick(tMedia, 0.05);
+      if (res.appliedRate !== prevRate) {
+        const sign = Math.sign(res.appliedRate - prevRate);
+        if (prevSign !== 0 && sign !== prevSign) reversals += 1;
+        prevSign = sign;
+        prevRate = res.appliedRate;
+      }
+      tMedia += 0.05 * res.appliedRate;
+    }
+
+    expect(prevRate).toBeGreaterThanOrEqual(1.8);
+    expect(reversals).toBeLessThanOrEqual(2);
+  });
+
+  it('suppresses silence_boost when a [Music] span is imminent', () => {
+    const words = makeSteadyWords(0, 12, 160);
+    const lastEnd = words[words.length - 1].endSec;
+    const musicStart = lastEnd + 8.0;
+    const timeline = makeTimeline(words, [
+      { startSec: musicStart, endSec: musicStart + 12.0, kind: 'music' },
+    ]);
+
+    const ctrl = new SpeedController({
+      ...DEFAULT_SETTINGS,
+      silenceMode: 'boost',
+      silenceBoostSpeed: 2.0,
+      autoSkipMusic: true,
+    });
+    ctrl.setTimeline(timeline);
+    ctrl.onSeek(lastEnd + 3.2);
+
+    // Well before musicStart (> 1.5s * rate away): silence_boost is active
+    const duringGap = ctrl.tick(lastEnd + 3.25, 0.1);
+    expect(duringGap.status).toBe('silence_boost');
+
+    // Within 1.5s * smoothedRate of musicStart: switches to music_bypass at 1.0x instead of boosting into music
+    const nearMusic = ctrl.tick(musicStart - 0.8, 0.1);
+    expect(nearMusic.status).toBe('music_bypass');
+  });
 });

@@ -9,7 +9,7 @@ import {
   TodayJrSettings,
   TranscriptTimeline,
 } from './types';
-import { DEFAULT_SAMPLER_CONFIG, sampleWpmAt } from './wpm-sampler';
+import { DEFAULT_SAMPLER_CONFIG, isMusicSpanSoon, sampleWpmAt } from './wpm-sampler';
 
 const MICRO_PAUSE_MAX_SEC = DEFAULT_SAMPLER_CONFIG.microPauseMaxSec; // 1.5s
 const SHORT_PAUSE_MAX_SEC = 3.0;
@@ -131,22 +131,23 @@ export class SpeedController {
       this.lastStepSign = 0;
     }
 
-    this.smoothedRate = slewLimit(
-      this.smoothedRate,
-      desired.targetRate,
-      desired.slewRatePerSec,
-      dtWallSec,
-    );
-
-    const pendingDir = Math.sign(this.smoothedRate - this.appliedRate);
+    const pendingDir = Math.sign(desired.targetRate - this.appliedRate);
     const isReversalWithinDwell =
       desired.status === 'speaking' &&
       this.lastStepSign !== 0 &&
       this.sinceLastStepWallSec <= 4.0 &&
       pendingDir === -this.lastStepSign;
+    const effectiveSlew = isReversalWithinDwell
+      ? desired.slewRatePerSec * 0.6
+      : desired.slewRatePerSec;
+
+    this.smoothedRate = slewLimit(this.smoothedRate, desired.targetRate, effectiveSlew, dtWallSec);
+
+    const rateScale = Math.max(1.0, this.appliedRate);
+    const baseHysteresis = profile.hysteresis * rateScale;
     const effectiveHysteresis = isReversalWithinDwell
-      ? profile.hysteresis + 0.035
-      : profile.hysteresis;
+      ? baseHysteresis + 0.055 * rateScale
+      : baseHysteresis;
 
     const nextApplied = quantizeRateWithHysteresis(
       this.smoothedRate,
@@ -222,7 +223,7 @@ export class SpeedController {
     if (sample.inMusicSpan && this.settings.autoSkipMusic) {
       return {
         targetRate: 1.0,
-        slewRatePerSec: profile.slewSilence,
+        slewRatePerSec: profile.slewPreBrake,
         status: 'music_bypass',
         speakerWpm: sample.hasWords ? Math.round(sample.effectiveWpm) : null,
       };
@@ -290,6 +291,17 @@ export class SpeedController {
 
     // 4. Sustained non-speech (>= 3.0s, or silent intro before first word)
     if (this.settings.silenceMode === 'boost') {
+      if (
+        this.settings.autoSkipMusic &&
+        isMusicSpanSoon(this.timeline, currentTimeSec, 1.5 * Math.max(1.0, this.smoothedRate))
+      ) {
+        return {
+          targetRate: 1.0,
+          slewRatePerSec: profile.slewPreBrake,
+          status: 'music_bypass',
+          speakerWpm: null,
+        };
+      }
       const boostRate = Math.max(this.settings.minSpeed, this.settings.silenceBoostSpeed);
       return {
         targetRate: boostRate,

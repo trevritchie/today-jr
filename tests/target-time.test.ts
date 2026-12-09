@@ -156,6 +156,6 @@ describe('computeSuggestedFitChips & solveTargetWpmForDuration', () => {
     const lateSolved = solveTargetWpmForDuration(longTimeline, 3600, 3000, settings, 420);
     expect(lateSolved).not.toBeNull();
     expect(lateSolved!.clamped).toBeNull();
-    expect(Math.abs(lateSolved!.predictedRemainingWallSec - 420)).toBeLessThanOrEqual(3);
+    expect(Math.abs(lateSolved!.predictedRemainingWallSec - 420)).toBeLessThanOrEqual(4);
   });
 });

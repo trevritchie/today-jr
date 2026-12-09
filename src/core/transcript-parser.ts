@@ -93,8 +93,10 @@ export function appendPhraseCueWords(
   const words = extractSpokenWords(trimmed);
   if (words.length === 0) return;
 
-  // Cap lingering subtitle cards so a 3-word caption displayed for 7s doesn't deflate WPM.
-  const effectiveSpanSec = clamp(rawDur, 0.25, words.length * 0.85);
+  // Cap lingering subtitle cards (>0.75s/word) to a natural ~133 WPM (0.45s/word)
+  // while preserving genuine slow speech down to ~80 WPM.
+  const effectiveSpanSec =
+    rawDur > words.length * 0.75 ? Math.max(0.25, words.length * 0.45) : Math.max(0.25, rawDur);
   const perWordSec = effectiveSpanSec / words.length;
 
   for (let wIdx = 0; wIdx < words.length; wIdx += 1) {
