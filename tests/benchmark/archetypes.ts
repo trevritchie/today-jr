@@ -11,7 +11,7 @@ interface Json3Event {
   segs: Json3Seg[];
 }
 
-interface SegmentSpec {
+export interface SegmentSpec {
   wpm: number;
   text: string;
   pauseAfterSec?: number;
@@ -29,10 +29,11 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function buildSyntheticJson3(
+export function buildSyntheticJson3(
   segments: readonly SegmentSpec[],
   seed: number,
   introPauseSec = 0.4,
+  jitterFrac = 0.15,
 ): { json3: { events: Json3Event[] }; durationSec: number } {
   const rand = mulberry32(seed);
   const events: Json3Event[] = [];
@@ -65,7 +66,7 @@ function buildSyntheticJson3(
       let localOffsetSec = 0;
 
       for (let wIdx = 0; wIdx < chunk.length; wIdx += 1) {
-        const jitter = 0.85 + rand() * 0.3; // +/-15% natural ASR timing jitter
+        const jitter = 1 - jitterFrac + rand() * 2 * jitterFrac; // natural ASR timing jitter (+/-15% default)
         const wordDur = baseWordSec * jitter;
         segs.push({
           utf8: wIdx === 0 ? chunk[wIdx] : ` ${chunk[wIdx]}`,
@@ -94,7 +95,7 @@ function buildSyntheticJson3(
   };
 }
 
-function repeatSegments(base: readonly SegmentSpec[], cycles: number): SegmentSpec[] {
+export function repeatSegments(base: readonly SegmentSpec[], cycles: number): SegmentSpec[] {
   const out: SegmentSpec[] = [];
   for (let i = 0; i < cycles; i += 1) {
     for (const s of base) {

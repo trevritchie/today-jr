@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildBuiltinArchetypes } from './benchmark/archetypes';
+import { buildAllArchetypes } from './benchmark/catalog';
 import { compareSmartPacing, computeBenchmarkMetrics } from './benchmark/metrics';
 import { simulateFixture } from './benchmark/simulator';
 
 describe('quantitative pacing & smoothness SLOs across video archetypes', () => {
-  const archetypes = buildBuiltinArchetypes();
+  const archetypes = buildAllArchetypes();
   const byArchetype = new Map(archetypes.map((f) => [f.archetype, f]));
 
   it('keeps unclamped WPM error, single-step jumps, reversals, and forecast error within SLOs on default & steady profiles', () => {
@@ -20,24 +20,19 @@ describe('quantitative pacing & smoothness SLOs across video archetypes', () => 
       if (m.unclampedWindowCount > 0 && m.unclampedMaePct !== null) {
         const maeCap =
           fixture.archetype === 'podcast-two-speakers'
-            ? 11.5
+            ? 10.0
             : fixture.archetype === 'fast-tech-review'
-              ? 11.0
-              : 8.5;
+              ? 9.0
+              : 7.5;
         expect(m.unclampedMaePct, `${fixture.archetype} WPM MAE%`).toBeLessThanOrEqual(maeCap);
       }
-      const revCap =
-        fixture.archetype === 'podcast-two-speakers'
-          ? 10.0
-          : fixture.archetype === 'slow-deliberate-lecture'
-            ? 5.5
-            : 4.5;
+      const revCap = 1.5;
       expect(m.reversalsPerMin, `${fixture.archetype} reversals/min`).toBeLessThanOrEqual(revCap);
       expect(m.maxSingleStepSpeech, `${fixture.archetype} max single step`).toBeLessThanOrEqual(
         0.055,
       );
       if (m.forecastErrorPct !== null) {
-        const forecastCap = fixture.archetype === 'fast-tech-review' ? 7.0 : 2.5;
+        const forecastCap = 2.5;
         expect(m.forecastErrorPct, `${fixture.archetype} forecast error%`).toBeLessThanOrEqual(
           forecastCap,
         );
@@ -119,5 +114,29 @@ describe('quantitative pacing & smoothness SLOs across video archetypes', () => 
     expect(codingCmp.denseWindowCount).toBeGreaterThanOrEqual(1);
     expect(codingCmp.denseWindowDeltaWpm).not.toBeNull();
     expect(codingCmp.denseWindowDeltaWpm!).toBeLessThan(-1);
+  });
+
+  it('keeps default settings close to 190 WPM on common content and leaves on-target speakers near 1.0x', () => {
+    for (const slug of [
+      'narrated-explainer',
+      'screencast-tutorial',
+      'news-broadcast',
+      'storytelling-ramp',
+      'rapid-reaction-stream',
+      'dramatic-micro-pauses',
+      'asr-jitter-heavy',
+    ]) {
+      const m = computeBenchmarkMetrics(simulateFixture(byArchetype.get(slug)!, 'default'));
+      expect(m.deliveredEffWpmMean, `${slug} delivered WPM`).not.toBeNull();
+      expect(Math.abs(m.deliveredEffWpmMean! - 190), `${slug} WPM error`).toBeLessThanOrEqual(8);
+      expect(m.within15PctShare!, `${slug} within 15%`).toBeGreaterThanOrEqual(0.9);
+    }
+
+    const onTarget = computeBenchmarkMetrics(
+      simulateFixture(byArchetype.get('already-at-target')!, 'default'),
+    );
+    expect(onTarget.effectiveAvgRate).toBeGreaterThanOrEqual(0.9);
+    expect(onTarget.effectiveAvgRate).toBeLessThanOrEqual(1.1);
+    expect(onTarget.p95Swing3s).toBeLessThanOrEqual(0.1);
   });
 });

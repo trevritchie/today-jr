@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { buildBuiltinArchetypes } from './archetypes';
+import { buildAllArchetypes } from './catalog';
 import { compareSmartPacing, computeBenchmarkMetrics, evaluateSloChecks } from './metrics';
 import { formatMarkdownReport, formatTerminalSummary } from './report';
 import { BENCHMARK_PROFILES, simulateFixture } from './simulator';
@@ -96,7 +96,7 @@ function main(): void {
   const reportsDir = resolve(root, 'benchmarks/reports');
 
   let fixtures: BenchmarkFixture[] = [];
-  if (!opts.realOnly) fixtures.push(...buildBuiltinArchetypes());
+  if (!opts.realOnly) fixtures.push(...buildAllArchetypes());
   if (!opts.archetypesOnly) fixtures.push(...loadCapturedCorpus(corpusDir));
 
   if (opts.categoryFilter) {

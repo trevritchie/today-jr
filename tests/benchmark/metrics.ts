@@ -94,28 +94,23 @@ function computeSpeechWindowStats(sim: SimulationResult): {
   const allRawWpms: number[] = [];
   const unclampedWpms: number[] = [];
 
-  const speechRuns: Array<{ wallStartSec: number; wallEndSec: number }> = [];
-  for (let i = 0; i < heardWords.length; i += 1) {
-    const hw = heardWords[i];
-    if (speechRuns.length === 0) {
-      speechRuns.push({ wallStartSec: hw.wallStartSec, wallEndSec: hw.wallEndSec });
-      continue;
-    }
-    const prevHw = heardWords[i - 1];
-    if (hw.mediaStartSec - prevHw.mediaEndSec <= 1.5) {
-      speechRuns[speechRuns.length - 1].wallEndSec = Math.max(
-        speechRuns[speechRuns.length - 1].wallEndSec,
-        hw.wallEndSec,
-      );
-    } else {
-      speechRuns.push({ wallStartSec: hw.wallStartSec, wallEndSec: hw.wallEndSec });
-    }
-  }
+  // Wall-clock speaking time attributed to each heard word. Silences inside a run that exceed a
+  // natural inter-word beat (mirrors INTRA_RUN_GAP_SLACK_SEC in the sampler) are pauses, not
+  // speech, so a dramatic 1.4s beat is not counted as slow talking.
+  const INTRA_RUN_GAP_SLACK_SEC = 0.45;
+  const activeWallPerWord = heardWords.map((hw, i) => {
+    const next = heardWords[i + 1];
+    const ownWall = Math.max(0, hw.wallEndSec - hw.wallStartSec);
+    if (!next || next.mediaStartSec - hw.mediaEndSec > 1.5) return ownWall;
+    const mediaInterval = Math.max(1e-6, next.mediaStartSec - hw.mediaStartSec);
+    const ownMedia = Math.max(0.06, hw.mediaEndSec - hw.mediaStartSec);
+    const keptMedia = Math.min(mediaInterval, ownMedia + INTRA_RUN_GAP_SLACK_SEC);
+    return Math.max(0, next.wallStartSec - hw.wallStartSec) * (keptMedia / mediaInterval);
+  });
 
   if (actualTotalWallSec >= 5.0 && heardWords.length > 0) {
     let sampleCursor = 0;
     let wordCursor = 0;
-    let runCursor = 0;
 
     for (let wStart = 0; wStart + 5.0 <= actualTotalWallSec; wStart += 1.0) {
       const wEnd = wStart + 5.0;
@@ -128,17 +123,6 @@ function computeSpeechWindowStats(sim: SimulationResult): {
         (heardWords[wordCursor].wallStartSec + heardWords[wordCursor].wallEndSec) * 0.5 < wStart
       ) {
         wordCursor += 1;
-      }
-      while (runCursor < speechRuns.length && speechRuns[runCursor].wallEndSec <= wStart) {
-        runCursor += 1;
-      }
-
-      let activeWallSec = 0;
-      for (let rIdx = runCursor; rIdx < speechRuns.length; rIdx += 1) {
-        const r = speechRuns[rIdx];
-        if (r.wallStartSec >= wEnd) break;
-        const overlap = Math.min(wEnd, r.wallEndSec) - Math.max(wStart, r.wallStartSec);
-        if (overlap > 0) activeWallSec += overlap;
       }
 
       let winClampedTicks = 0;
@@ -155,8 +139,7 @@ function computeSpeechWindowStats(sim: SimulationResult): {
         }
       }
 
-      if (activeWallSec < 2.0 || winSpeakTicks === 0) continue;
-
+      let activeWallSec = 0;
       let effWords = 0;
       let rawWords = 0;
       for (let j = wordCursor; j < heardWords.length; j += 1) {
@@ -166,10 +149,11 @@ function computeSpeechWindowStats(sim: SimulationResult): {
         if (midWall >= wStart) {
           effWords += w.effectiveWords;
           rawWords += 1;
+          activeWallSec += activeWallPerWord[j];
         }
       }
 
-      if (rawWords === 0) continue;
+      if (activeWallSec < 2.0 || winSpeakTicks === 0 || rawWords === 0) continue;
 
       const effWpm = (effWords / activeWallSec) * 60;
       const rawWpm = (rawWords / activeWallSec) * 60;
