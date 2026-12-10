@@ -32,7 +32,7 @@ describe('quantitative pacing & smoothness SLOs across video archetypes', () => 
         0.055,
       );
       if (m.forecastErrorPct !== null) {
-        const forecastCap = 2.5;
+        const forecastCap = 1.0;
         expect(m.forecastErrorPct, `${fixture.archetype} forecast error%`).toBeLessThanOrEqual(
           forecastCap,
         );
@@ -125,6 +125,14 @@ describe('quantitative pacing & smoothness SLOs across video archetypes', () => 
       'rapid-reaction-stream',
       'dramatic-micro-pauses',
       'asr-jitter-heavy',
+      'short-clip',
+      'cold-open-silence',
+      'caption-dropout',
+      'rapid-speaker-swaps',
+      'sponsor-read-fast',
+      'numbers-and-acronyms',
+      'very-long-lecture',
+      'slow-start-fast-finish',
     ]) {
       const m = computeBenchmarkMetrics(simulateFixture(byArchetype.get(slug)!, 'default'));
       expect(m.deliveredEffWpmMean, `${slug} delivered WPM`).not.toBeNull();
