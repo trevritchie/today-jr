@@ -9,7 +9,12 @@ export {
   formatShortStat,
 } from './time-format';
 
-const MAX_FORECAST_BUCKETS = 3600;
+const MAX_FORECAST_BUCKETS = 14400;
+/**
+ * Media seconds per forecast bucket. Matches the live 250ms tick cadence so the single-step
+ * rate cap and slew limits behave in the simulation exactly as they do during playback.
+ */
+const TARGET_BUCKET_STEP_SEC = 0.25;
 
 export interface DurationForecastTable {
   startTimeSec: number;
@@ -54,7 +59,7 @@ export function buildDurationForecastTable(
     1,
     MAX_FORECAST_BUCKETS,
   );
-  const numBuckets = Math.min(bucketCap, Math.max(1, Math.ceil(spanSec)));
+  const numBuckets = Math.min(bucketCap, Math.max(1, Math.ceil(spanSec / TARGET_BUCKET_STEP_SEC)));
   const stepSec = spanSec / numBuckets;
   const cumWallSec = new Float64Array(numBuckets + 1);
 

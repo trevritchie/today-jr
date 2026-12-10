@@ -336,4 +336,27 @@ describe('SpeedController', () => {
     // 70 WPM -> wants 2.7x, ceiling is 2.25x (previously stranded near 2.1x)
     expect(runUntilSettled(70)).toBeCloseTo(DEFAULT_SETTINGS.maxSpeed, 2);
   });
+
+  it('lands on exact 1.00x for music_bypass and silence_natural instead of stalling one deadband short', () => {
+    const words = makeSteadyWords(0, 20, 140); // ~1.35x speech rate
+    const lastEnd = words[words.length - 1].endSec;
+    const musicStart = lastEnd + 0.5;
+    const timeline = makeTimeline(words, [
+      { startSec: musicStart, endSec: musicStart + 10.0, kind: 'music' },
+    ]);
+
+    const ctrl = new SpeedController(DEFAULT_SETTINGS);
+    ctrl.setTimeline(timeline);
+    ctrl.onSeek(2.0);
+
+    let rate = ctrl.tick(2.05, 0.05).appliedRate;
+    let tMedia = 2.1;
+    while (tMedia < musicStart + 5.0) {
+      const res = ctrl.tick(tMedia, 0.05);
+      rate = res.appliedRate;
+      tMedia += 0.05 * rate;
+    }
+
+    expect(rate).toBeCloseTo(1.0, 2);
+  });
 });

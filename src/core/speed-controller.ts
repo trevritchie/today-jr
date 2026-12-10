@@ -17,6 +17,16 @@ const TRAILING_WORD_COMFORT_SEC = 0.35;
 const PRE_BRAKE_LEAD_SEC = 0.55;
 const STEP_SIZE = 0.05;
 
+/**
+ * Non-speech targets are deliberate setpoints ("Natural 1x", music bypass, silence boost). They
+ * approach monotonically, so the anti-chatter deadband is skipped and playback lands exactly.
+ */
+const EXACT_SETPOINT_STATUSES: ReadonlySet<ControllerStatus> = new Set([
+  'music_bypass',
+  'silence_natural',
+  'silence_boost',
+]);
+
 const RESPONSIVENESS_PROFILES: Record<
   PaceResponsiveness,
   { slewSpeech: number; slewSilence: number; slewPreBrake: number; hysteresis: number }
@@ -32,6 +42,7 @@ function quantizeRateWithHysteresis(
   hysteresis: number,
   capToSingleStep = false,
   bounds?: { min: number; max: number },
+  exactSetpoint = false,
 ): number {
   const clampedTarget = clamp(target, 0.1, 4.0);
   // The deadband must never strand playback short of the user's own speed limits.
@@ -39,7 +50,11 @@ function quantizeRateWithHysteresis(
     bounds !== undefined &&
     ((clampedTarget <= bounds.min + 1e-6 && currentQuantized > clampedTarget) ||
       (clampedTarget >= bounds.max - 1e-6 && currentQuantized < clampedTarget));
-  if (!approachingBound && Math.abs(clampedTarget - currentQuantized) < hysteresis) {
+  if (
+    !approachingBound &&
+    !exactSetpoint &&
+    Math.abs(clampedTarget - currentQuantized) < hysteresis
+  ) {
     return currentQuantized;
   }
   const snapped = Math.round(clampedTarget / STEP_SIZE) * STEP_SIZE;
@@ -161,6 +176,7 @@ export class SpeedController {
       effectiveHysteresis,
       desired.status === 'speaking' && dtWallSec <= 0.35,
       { min: this.settings.minSpeed, max: this.settings.maxSpeed },
+      EXACT_SETPOINT_STATUSES.has(desired.status),
     );
     if (nextApplied !== this.appliedRate) {
       this.lastStepSign = Math.sign(nextApplied - this.appliedRate);
