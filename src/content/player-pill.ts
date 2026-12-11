@@ -53,6 +53,8 @@ export class PlayerPill {
 
   private toastTimer: number | null = null;
   private playerKeepAliveTimer: number | null = null;
+  private hostHovered = false;
+  private playerClassObserver: MutationObserver | null = null;
   private rafId: number | null = null;
   private rafPending = false;
   private popoverOpen = false;
@@ -132,7 +134,10 @@ export class PlayerPill {
   }
 
   private resetTransientUiForMount(): void {
+    this.hostHovered = false;
     this.stopPlayerKeepAlive();
+    this.playerClassObserver?.disconnect();
+    this.playerClassObserver = null;
     this.detachPopoverListeners();
     this.popoverOpen = false;
     this.fitOpen = false;
@@ -189,6 +194,28 @@ export class PlayerPill {
 
     rightControls.insertBefore(refs.host, rightControls.firstChild);
     this.refs = refs;
+
+    refs.host.addEventListener('mouseenter', () => {
+      this.hostHovered = true;
+      if (this.popoverOpen) {
+        this.startPlayerKeepAlive();
+      }
+    });
+    refs.host.addEventListener('mouseleave', () => {
+      this.hostHovered = false;
+      this.stopPlayerKeepAlive();
+    });
+    if (playerEl && typeof MutationObserver !== 'undefined') {
+      this.playerClassObserver = new MutationObserver(() => {
+        if (this.popoverOpen && !this.hostHovered && playerEl.classList.contains('ytp-autohide')) {
+          this.setPopoverOpen(false);
+        }
+      });
+      this.playerClassObserver.observe(playerEl, {
+        attributes: true,
+        attributeFilter: ['class'],
+      });
+    }
 
     if (this.latestState) {
       this.scheduleRender();
@@ -289,7 +316,10 @@ export class PlayerPill {
     }
     if (open) {
       this.attachPopoverListeners();
-      this.startPlayerKeepAlive();
+      if (this.hostHovered || this.refs?.host.matches(':hover')) {
+        this.hostHovered = true;
+        this.startPlayerKeepAlive();
+      }
       this.refs?.powerBarBtn.focus();
     } else {
       this.fitOpen = false;
@@ -300,7 +330,7 @@ export class PlayerPill {
   }
 
   private pulsePlayerActivity(): void {
-    if (!this.popoverOpen || this.isFloatingMode) return;
+    if (!this.popoverOpen || !this.hostHovered || this.isFloatingMode) return;
     const playerEl = document.getElementById('movie_player');
     if (!playerEl) return;
     playerEl.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, cancelable: true }));
@@ -541,7 +571,10 @@ export class PlayerPill {
    * Unmounts the pill DOM cleanly during YouTube SPA navigation while preserving the instance.
    */
   public unmount(): void {
+    this.hostHovered = false;
     this.stopPlayerKeepAlive();
+    this.playerClassObserver?.disconnect();
+    this.playerClassObserver = null;
     this.detachPopoverListeners();
     this.popoverOpen = false;
     this.fitOpen = false;
