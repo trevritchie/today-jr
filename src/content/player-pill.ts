@@ -52,6 +52,7 @@ export class PlayerPill {
   private inlineEtaEl: HTMLSpanElement | null = null;
 
   private toastTimer: number | null = null;
+  private playerKeepAliveTimer: number | null = null;
   private rafId: number | null = null;
   private rafPending = false;
   private popoverOpen = false;
@@ -131,6 +132,7 @@ export class PlayerPill {
   }
 
   private resetTransientUiForMount(): void {
+    this.stopPlayerKeepAlive();
     this.detachPopoverListeners();
     this.popoverOpen = false;
     this.fitOpen = false;
@@ -287,11 +289,36 @@ export class PlayerPill {
     }
     if (open) {
       this.attachPopoverListeners();
+      this.startPlayerKeepAlive();
       this.refs?.powerBarBtn.focus();
     } else {
       this.fitOpen = false;
       this.searchOpen = false;
+      this.stopPlayerKeepAlive();
       this.detachPopoverListeners();
+    }
+  }
+
+  private pulsePlayerActivity(): void {
+    if (!this.popoverOpen || this.isFloatingMode) return;
+    const playerEl = document.getElementById('movie_player');
+    if (!playerEl) return;
+    playerEl.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, cancelable: true }));
+  }
+
+  private startPlayerKeepAlive(): void {
+    this.stopPlayerKeepAlive();
+    if (this.isFloatingMode) return;
+    this.pulsePlayerActivity();
+    this.playerKeepAliveTimer = window.setInterval(() => {
+      this.pulsePlayerActivity();
+    }, 1500);
+  }
+
+  private stopPlayerKeepAlive(): void {
+    if (this.playerKeepAliveTimer !== null) {
+      window.clearInterval(this.playerKeepAliveTimer);
+      this.playerKeepAliveTimer = null;
     }
   }
 
@@ -514,6 +541,7 @@ export class PlayerPill {
    * Unmounts the pill DOM cleanly during YouTube SPA navigation while preserving the instance.
    */
   public unmount(): void {
+    this.stopPlayerKeepAlive();
     this.detachPopoverListeners();
     this.popoverOpen = false;
     this.fitOpen = false;

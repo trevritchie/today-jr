@@ -71,15 +71,12 @@ function buildFrostedPopover(
   popoverEl.setAttribute('aria-label', 'Today Jr! quick controls');
   popoverEl.dataset.open = 'false';
 
-  // Isolate popover interactions from YouTube's player hotkeys, click-to-pause, and scrubber hover
+  // Isolate interactive popover events from YouTube's click-to-pause and hotkeys,
+  // while letting pointer/mouse movement bubble so YouTube's player bar doesn't autohide.
   for (const evtName of [
     'click',
     'mousedown',
     'pointerdown',
-    'mousemove',
-    'pointermove',
-    'mouseover',
-    'mouseenter',
     'input',
     'change',
     'submit',
