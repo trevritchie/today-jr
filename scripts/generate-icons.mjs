@@ -132,22 +132,24 @@ function renderIcon(size) {
   const cx = size / 2;
   const cy = size / 2;
   const isTiny = size <= 20;
-  const margin = isTiny ? 0.5 : Math.max(1, size * 0.055);
+  // Tight outer margin so toolbar icons (16px / 48px) match the footprint of Bitwarden/Vimium
+  const margin = isTiny ? 0 : size <= 48 ? Math.max(0.5, size * 0.015) : size * 0.035;
   const halfExtent = size / 2 - margin;
-  const cornerRadius = size * 0.25;
-  const borderWidth = isTiny ? 0 : Math.max(1.2, size * 0.045);
+  const cornerRadius = size * 0.24;
+  const borderWidth = isTiny ? 0 : Math.max(1.0, size * 0.042);
   const aaWidth = isTiny ? 0.75 : 0.85;
 
-  // Dial geometry
-  const dialR = isTiny ? size * 0.35 : size * 0.335;
-  const dialStrokeHalf = isTiny ? size * 0.032 : size * 0.016;
+  // Optical center for the open-bottom speedometer dial (shifted slightly down for vertical balance)
+  const dialCy = size * 0.54;
+  const dialR = isTiny ? size * 0.37 : size <= 48 ? size * 0.365 : size * 0.355;
+  const dialStrokeHalf = isTiny ? size * 0.032 : size * 0.017;
   const dialStart = (135 * Math.PI) / 180;
   const dialEnd = (405 * Math.PI) / 180;
 
   // Tick geometry
-  const majorTickInner = dialR - size * 0.072;
+  const majorTickInner = dialR - size * 0.075;
   const majorTickOuter = dialR - size * 0.032;
-  const minorTickInner = dialR - size * 0.055;
+  const minorTickInner = dialR - size * 0.056;
   const minorTickOuter = dialR - size * 0.032;
   const majorTickHalf = isTiny ? size * 0.022 : size * 0.013;
   const minorTickHalf = size * 0.008;
@@ -156,11 +158,11 @@ function renderIcon(size) {
   const minorAngles = isTiny ? [] : [157.5, 202.5, 247.5, 292.5, 337.5, 382.5];
 
   // Single crimson chevron (`>`) centered inside the dial
-  const chevStrokeHalf = isTiny ? size * 0.082 : size * 0.054;
+  const chevStrokeHalf = isTiny ? size * 0.084 : size * 0.056;
   const chevLeftX = isTiny ? size * 0.4 : size * 0.425;
-  const chevTipX = isTiny ? size * 0.64 : size * 0.605;
-  const chevTopY = isTiny ? size * 0.34 : size * 0.365;
-  const chevBotY = isTiny ? size * 0.66 : size * 0.635;
+  const chevTipX = isTiny ? size * 0.64 : size * 0.61;
+  const chevTopY = dialCy - (isTiny ? size * 0.16 : size * 0.14);
+  const chevBotY = dialCy + (isTiny ? size * 0.16 : size * 0.14);
 
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
@@ -192,7 +194,7 @@ function renderIcon(size) {
       }
 
       // Unfilled metallic speedometer dial arc
-      const dArc = arcDistance(px, py, cx, cy, dialR, dialStart, dialEnd);
+      const dArc = arcDistance(px, py, cx, dialCy, dialR, dialStart, dialEnd);
       const covArc = clamp01((dialStrokeHalf - dArc) / aaWidth + 0.5);
       if (covArc > 0) {
         const arcShade = clamp01(1 - (py / size) * 0.5);
@@ -211,9 +213,9 @@ function renderIcon(size) {
           px,
           py,
           cx + majorTickInner * cos,
-          cy + majorTickInner * sin,
+          dialCy + majorTickInner * sin,
           cx + majorTickOuter * cos,
-          cy + majorTickOuter * sin,
+          dialCy + majorTickOuter * sin,
         );
         const covTick = clamp01((majorTickHalf - dTick) / aaWidth + 0.5);
         if (covTick > 0) {
@@ -234,9 +236,9 @@ function renderIcon(size) {
           px,
           py,
           cx + minorTickInner * cos,
-          cy + minorTickInner * sin,
+          dialCy + minorTickInner * sin,
           cx + minorTickOuter * cos,
-          cy + minorTickOuter * sin,
+          dialCy + minorTickOuter * sin,
         );
         const covMinor = clamp01((minorTickHalf - dMinor) / aaWidth + 0.5);
         if (covMinor > 0) {
@@ -246,8 +248,8 @@ function renderIcon(size) {
 
       // Single minimalistic crimson chevron (`>`) with vertical jewel gradient
       const dChev = Math.min(
-        segmentDistance(px, py, chevLeftX, chevTopY, chevTipX, cy),
-        segmentDistance(px, py, chevTipX, cy, chevLeftX, chevBotY),
+        segmentDistance(px, py, chevLeftX, chevTopY, chevTipX, dialCy),
+        segmentDistance(px, py, chevTipX, dialCy, chevLeftX, chevBotY),
       );
       const covChev = clamp01((chevStrokeHalf - dChev) / aaWidth + 0.5);
       if (covChev > 0) {
