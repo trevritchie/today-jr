@@ -166,6 +166,18 @@ function captureViaYtDlp(entries, browser, overwrite) {
   console.log(`\nCapture complete: ${captured} new fixture(s) saved in benchmarks/corpus/`);
 }
 
+function resolveChromiumExecutable() {
+  if (process.env.PW_CHROMIUM_PATH) return process.env.PW_CHROMIUM_PATH;
+  for (const candidate of [
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+  ]) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
 async function captureInteractive(entries, overwrite) {
   if (!existsSync(resolve(DIST, 'manifest.json'))) {
     throw new Error('dist/ not found. Run `npm run build` first.');
@@ -184,7 +196,7 @@ async function captureInteractive(entries, overwrite) {
 
   const context = await chromium.launchPersistentContext(CAPTURE_PROFILE_DIR, {
     headless: false,
-    executablePath: process.env.PW_CHROMIUM_PATH || undefined,
+    executablePath: resolveChromiumExecutable(),
     args: [
       `--disable-extensions-except=${DIST}`,
       `--load-extension=${DIST}`,
