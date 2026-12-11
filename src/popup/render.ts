@@ -44,7 +44,7 @@ export function formatStatusLabel(status: ControllerStatus): { label: string; to
     case 'silence_hold':
       return { label: 'Hold Speed', tone: 'active' };
     case 'silence_boost':
-      return { label: 'Skipping Air', tone: 'boost' };
+      return { label: 'Skipping', tone: 'boost' };
     case 'pre_brake':
       return { label: 'Pre-Braking', tone: 'boost' };
     case 'music_bypass':

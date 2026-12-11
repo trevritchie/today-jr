@@ -108,7 +108,7 @@ async function revealPopupLiveStates(
     if (statusBadge) {
       statusBadge.dataset.tone = nextTone;
       statusBadge.textContent =
-        nextTone === 'boost' ? 'Skipping Air' : nextTone === 'manual' ? 'Manual' : 'Speaking';
+        nextTone === 'boost' ? 'Skipping' : nextTone === 'manual' ? 'Manual' : 'Speaking';
     }
     const channelScopeLabel = document.getElementById('channelScopeLabel');
     if (channelScopeLabel) {
