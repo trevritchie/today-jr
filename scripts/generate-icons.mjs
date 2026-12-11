@@ -93,6 +93,21 @@ function segmentDistance(px, py, x1, y1, x2, y2) {
   return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
 }
 
+function arcDistance(px, py, cx, cy, radius, startRad, endRad) {
+  const dx = px - cx;
+  const dy = py - cy;
+  let angle = Math.atan2(dy, dx);
+  while (angle < startRad) angle += Math.PI * 2;
+  if (angle <= endRad) {
+    return Math.abs(Math.hypot(dx, dy) - radius);
+  }
+  const ax = cx + radius * Math.cos(startRad);
+  const ay = cy + radius * Math.sin(startRad);
+  const bx = cx + radius * Math.cos(endRad);
+  const by = cy + radius * Math.sin(endRad);
+  return Math.min(Math.hypot(px - ax, py - ay), Math.hypot(px - bx, py - by));
+}
+
 function blendPixel(buf, idx, r, g, b, alpha) {
   if (alpha <= 0) return;
   const a = clamp01(alpha);
@@ -109,8 +124,8 @@ function blendPixel(buf, idx, r, g, b, alpha) {
 
 /**
  * Renders the Today Jr! icon at a target square pixel size:
- * YouTube charcoal badge (#181818 -> #0F0F0F) with official YouTube Red (#FF0033) signal accent.
- * Uses optical sizing: bold double-chevrons with no outer rim at 16px, subtle beveled rim at 48/128px.
+ * Dark charcoal badge with a subtle crimson-to-slate rim, an unfilled metallic speedometer dial
+ * with major/minor radial ticks, and a single crimson forward chevron (`>`).
  */
 function renderIcon(size) {
   const rgba = Buffer.alloc(size * size * 4);
@@ -120,17 +135,32 @@ function renderIcon(size) {
   const margin = isTiny ? 0.5 : Math.max(1, size * 0.055);
   const halfExtent = size / 2 - margin;
   const cornerRadius = size * 0.25;
-  const borderWidth = isTiny ? 0 : Math.max(1.2, size * 0.052);
+  const borderWidth = isTiny ? 0 : Math.max(1.2, size * 0.045);
   const aaWidth = isTiny ? 0.75 : 0.85;
 
-  // Optical chevron sizing: slightly bolder and wider at 16x16 so toolbar silhouette reads cleanly.
-  const strokeHalf = isTiny ? size * 0.088 : size * 0.068;
-  const leftX = isTiny ? size * 0.21 : size * 0.255;
-  const leftTipX = isTiny ? size * 0.43 : size * 0.455;
-  const rightX = isTiny ? size * 0.49 : size * 0.505;
-  const rightTipX = isTiny ? size * 0.72 : size * 0.705;
-  const topY = isTiny ? size * 0.26 : size * 0.29;
-  const botY = isTiny ? size * 0.74 : size * 0.71;
+  // Dial geometry
+  const dialR = isTiny ? size * 0.35 : size * 0.335;
+  const dialStrokeHalf = isTiny ? size * 0.032 : size * 0.016;
+  const dialStart = (135 * Math.PI) / 180;
+  const dialEnd = (405 * Math.PI) / 180;
+
+  // Tick geometry
+  const majorTickInner = dialR - size * 0.072;
+  const majorTickOuter = dialR - size * 0.032;
+  const minorTickInner = dialR - size * 0.055;
+  const minorTickOuter = dialR - size * 0.032;
+  const majorTickHalf = isTiny ? size * 0.022 : size * 0.013;
+  const minorTickHalf = size * 0.008;
+
+  const majorAngles = isTiny ? [135, 202.5, 270, 337.5, 405] : [135, 180, 225, 270, 315, 360, 405];
+  const minorAngles = isTiny ? [] : [157.5, 202.5, 247.5, 292.5, 337.5, 382.5];
+
+  // Single crimson chevron (`>`) centered inside the dial
+  const chevStrokeHalf = isTiny ? size * 0.082 : size * 0.054;
+  const chevLeftX = isTiny ? size * 0.4 : size * 0.425;
+  const chevTipX = isTiny ? size * 0.64 : size * 0.605;
+  const chevTopY = isTiny ? size * 0.34 : size * 0.365;
+  const chevBotY = isTiny ? size * 0.66 : size * 0.635;
 
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
@@ -142,42 +172,90 @@ function renderIcon(size) {
       const badgeCoverage = clamp01(0.5 - sdf / aaWidth);
       if (badgeCoverage <= 0) continue;
 
-      // YouTube charcoal surface (#181818 top -> #0F0F0F bottom)
-      const vGrad = py / size;
-      const bgR = Math.round(lerp(24, 15, vGrad));
-      const bgG = Math.round(lerp(24, 15, vGrad));
-      const bgB = Math.round(lerp(24, 15, vGrad));
+      // Subtle radial depth inside charcoal badge (#1f1f25 center -> #0d0d10 edge)
+      const radial = clamp01(Math.hypot(px - cx, py - cy) / (size * 0.58));
+      const bgR = Math.round(lerp(30, 12, radial));
+      const bgG = Math.round(lerp(30, 12, radial));
+      const bgB = Math.round(lerp(36, 15, radial));
       blendPixel(rgba, idx, bgR, bgG, bgB, badgeCoverage);
 
-      // Official YouTube Red (#FF0033) rim on 48px and 128px, fading smoothly toward bottom-right
+      // Subtle crimson-to-slate rim on 48px and 128px
       if (borderWidth > 0) {
         const diag = clamp01((px * 0.55 + py * 0.45) / size);
-        const rimR = Math.round(lerp(255, 56, diag));
-        const rimG = Math.round(lerp(0, 56, diag));
-        const rimB = Math.round(lerp(51, 56, diag));
+        const rimR = Math.round(lerp(220, 56, diag));
+        const rimG = Math.round(lerp(20, 56, diag));
+        const rimB = Math.round(lerp(60, 64, diag));
         const borderMask = clamp01((sdf + borderWidth) / aaWidth) * badgeCoverage;
         if (borderMask > 0) {
-          blendPixel(rgba, idx, rimR, rimG, rimB, borderMask * 0.9);
+          blendPixel(rgba, idx, rimR, rimG, rimB, borderMask * 0.78);
         }
       }
 
-      // First chevron (`>`) in crisp off-white (#F1F1F1), second (`>`) in YouTube Red (#FF0033)
-      const d1 = Math.min(
-        segmentDistance(px, py, leftX, topY, leftTipX, cy),
-        segmentDistance(px, py, leftTipX, cy, leftX, botY),
-      );
-      const cov1 = clamp01((strokeHalf - d1) / aaWidth + 0.5);
-      if (cov1 > 0) {
-        blendPixel(rgba, idx, 241, 241, 241, cov1);
+      // Unfilled metallic speedometer dial arc
+      const dArc = arcDistance(px, py, cx, cy, dialR, dialStart, dialEnd);
+      const covArc = clamp01((dialStrokeHalf - dArc) / aaWidth + 0.5);
+      if (covArc > 0) {
+        const arcShade = clamp01(1 - (py / size) * 0.5);
+        const ar = Math.round(lerp(72, 125, arcShade));
+        const ag = Math.round(lerp(74, 128, arcShade));
+        const ab = Math.round(lerp(86, 142, arcShade));
+        blendPixel(rgba, idx, ar, ag, ab, covArc);
       }
 
-      const d2 = Math.min(
-        segmentDistance(px, py, rightX, topY, rightTipX, cy),
-        segmentDistance(px, py, rightTipX, cy, rightX, botY),
+      // Major ticks (12 o'clock sweet-spot tick highlighted in bright white)
+      for (const deg of majorAngles) {
+        const rad = (deg * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const dTick = segmentDistance(
+          px,
+          py,
+          cx + majorTickInner * cos,
+          cy + majorTickInner * sin,
+          cx + majorTickOuter * cos,
+          cy + majorTickOuter * sin,
+        );
+        const covTick = clamp01((majorTickHalf - dTick) / aaWidth + 0.5);
+        if (covTick > 0) {
+          if (deg === 270) {
+            blendPixel(rgba, idx, 245, 245, 250, covTick);
+          } else {
+            blendPixel(rgba, idx, 165, 168, 180, covTick * 0.9);
+          }
+        }
+      }
+
+      // Minor ticks (48px and 128px)
+      for (const deg of minorAngles) {
+        const rad = (deg * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const dMinor = segmentDistance(
+          px,
+          py,
+          cx + minorTickInner * cos,
+          cy + minorTickInner * sin,
+          cx + minorTickOuter * cos,
+          cy + minorTickOuter * sin,
+        );
+        const covMinor = clamp01((minorTickHalf - dMinor) / aaWidth + 0.5);
+        if (covMinor > 0) {
+          blendPixel(rgba, idx, 105, 108, 120, covMinor * 0.85);
+        }
+      }
+
+      // Single minimalistic crimson chevron (`>`) with vertical jewel gradient
+      const dChev = Math.min(
+        segmentDistance(px, py, chevLeftX, chevTopY, chevTipX, cy),
+        segmentDistance(px, py, chevTipX, cy, chevLeftX, chevBotY),
       );
-      const cov2 = clamp01((strokeHalf - d2) / aaWidth + 0.5);
-      if (cov2 > 0) {
-        blendPixel(rgba, idx, 255, 0, 51, cov2);
+      const covChev = clamp01((chevStrokeHalf - dChev) / aaWidth + 0.5);
+      if (covChev > 0) {
+        const chevGrad = clamp01((py - chevTopY) / (chevBotY - chevTopY));
+        const cr = Math.round(lerp(255, 224, chevGrad));
+        const cg = Math.round(lerp(42, 0, chevGrad));
+        const cb = Math.round(lerp(85, 48, chevGrad));
+        blendPixel(rgba, idx, cr, cg, cb, covChev);
       }
     }
   }
