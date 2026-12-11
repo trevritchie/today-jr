@@ -165,7 +165,11 @@ function createMockScripts() {
   return {
     dark: buildChromeMockScript(
       baseSettings,
-      { ...liveTelemetry, youtubeTheme: 'dark' },
+      {
+        ...liveTelemetry,
+        youtubeTheme: 'dark',
+        recapSnippet: 'When you combine adaptive pacing with active recall...',
+      },
       mockStats,
     ),
     light: buildChromeMockScript(
@@ -176,47 +180,54 @@ function createMockScripts() {
     custom: buildChromeMockScript(
       {
         ...baseSettings,
+        silenceMode: 'boost',
+        silenceBoostSpeed: 2.25,
         channelOverrides: [
           {
             id: 'UCBJycsmduvYEL83R_U4JriQ',
             name: 'Marques Brownlee',
             targetWpm: 205,
-            minSpeed: 0.5,
+            minSpeed: 0.85,
             maxSpeed: 2.5,
-            silenceMode: 'natural',
-            silenceBoostSpeed: 2.2,
+            silenceMode: 'boost',
+            silenceBoostSpeed: 2.25,
             autoSkipMusic: true,
           },
         ],
-      },
-      { ...liveTelemetry, targetWpm: 205, youtubeTheme: 'dark' },
-      mockStats,
-    ),
-    boost: buildChromeMockScript(
-      {
-        ...baseSettings,
-        targetWpm: 235,
-        minSpeed: 0.1,
-        maxSpeed: 2.8,
-        silenceMode: 'boost',
-        silenceBoostSpeed: 2.25,
       },
       {
         ...liveTelemetry,
         status: 'silence_boost',
         appliedRate: 2.25,
-        targetWpm: 235,
-        forecast: {
-          videoDurationSec: 862,
-          rawRemainingSec: 604,
-          predictedRemainingWallSec: 339,
-          predictedTotalWallSec: 484,
-          predictedRemainingSavedSec: 265,
-          predictedTotalSavedSec: 378,
-          effectiveAverageRate: 1.78,
-          isApproximate: false,
-        },
+        targetWpm: 205,
+        youtubeTheme: 'dark',
       },
+      mockStats,
+    ),
+    options: buildChromeMockScript(
+      {
+        ...baseSettings,
+        discountFillers: true,
+        easeTechnicalDensity: true,
+        rewindOnResume: true,
+        categoryRules: [
+          { category: 'Music', mode: 'off', targetWpm: 190 },
+          { category: 'Education', mode: 'custom', targetWpm: 175 },
+        ],
+        channelOverrides: [
+          {
+            id: 'UCBJycsmduvYEL83R_U4JriQ',
+            name: 'Marques Brownlee',
+            targetWpm: 205,
+            minSpeed: 0.85,
+            maxSpeed: 2.5,
+            silenceMode: 'boost',
+            silenceBoostSpeed: 2.25,
+            autoSkipMusic: true,
+          },
+        ],
+      },
+      liveTelemetry,
       mockStats,
     ),
   };
@@ -226,6 +237,14 @@ async function renderPage(page, url, width, height, outPath) {
   await page.setViewportSize({ width, height });
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForTimeout(350);
+  if (url.includes('stage-popup-dark')) {
+    const frame = page.frameLocator('iframe').first();
+    await frame
+      .locator('#toggleFitPanelBtn')
+      .click()
+      .catch(() => {});
+    await page.waitForTimeout(150);
+  }
   await page.screenshot({ path: outPath });
   assertPngDimensions(outPath, width, height);
 }
@@ -271,6 +290,17 @@ async function main() {
       res.end(html);
       return;
     }
+    if (parsed.pathname === '/options/options.html') {
+      const mockKey = parsed.searchParams.get('mock') || 'options';
+      let html = readFileSync(resolve(DIST, 'options/options.html'), 'utf8');
+      html = html.replace(
+        '<script src="options.js"></script>',
+        `<script>${mocks[mockKey] ?? mocks.options}</script><script src="options.js"></script>`,
+      );
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+      return;
+    }
 
     const rel = parsed.pathname.replace(/^\/+/, '');
     const filePath = resolve(DIST, rel);
@@ -306,7 +336,7 @@ async function main() {
       ['/stage-live-youtube.html', 1280, 800, 'screenshot-1-player.png'],
       ['/stage-popup-dark.html', 1280, 800, 'screenshot-2-popup-dark.png'],
       ['/stage-channel.html', 1280, 800, 'screenshot-3-channel-controls.png'],
-      ['/stage-pauses.html', 1280, 800, 'screenshot-4-long-pauses.png'],
+      ['/stage-options.html', 1280, 800, 'screenshot-4-options.png'],
       ['/stage-popup-light.html', 1280, 800, 'screenshot-5-popup-light.png'],
       ['/promo-small.html', 440, 280, 'promo-small-440x280.png'],
       ['/promo-marquee.html', 1400, 560, 'promo-marquee-1400x560.png'],

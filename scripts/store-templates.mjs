@@ -78,6 +78,20 @@ export function buildStoreShellHtml({ headline, subhead, bodyHtml, width, height
         width: 356px;
         height: 690px;
         overflow: hidden;
+      }
+      .options-frame {
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
+        background: #0f0f0f;
+      }
+      .options-frame iframe {
+        display: block;
+        border: none;
+        width: 880px;
+        height: 690px;
+        overflow: hidden;
       }`,
     bodyHtml: `
       <div class="title-block">
@@ -249,10 +263,9 @@ export function buildMarqueePromoHtml() {
         overflow: hidden;
         border: 1px solid rgba(255, 255, 255, 0.16);
         box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78);
-        transform: scale(0.5);
-        transform-origin: center right;
+        flex-shrink: 0;
       }
-      .preview iframe { width: 356px; height: 980px; border: none; display: block; overflow: hidden; }`,
+      .preview iframe { width: 356px; height: 536px; border: none; display: block; overflow: hidden; }`,
     bodyHtml: `
       <div class="copy">
         <div class="brand">
@@ -312,6 +325,11 @@ export function buildChromeMockScript(initialSettings, telemetry, stats) {
           ],
         },
         runtime: { sendMessage: async () => ({ ok: true }) },
+        permissions: {
+          getAll: async () => ({
+            origins: ['https://www.youtube.com/*', 'https://*.ted.com/*'],
+          }),
+        },
       };
     })();
   `;
@@ -369,10 +387,11 @@ export function buildStorePages() {
     '/stage-player.html': buildPlayerStageHtml(),
     '/stage-live-youtube.html': buildLiveYouTubeStageHtml(),
     '/stage-popup-dark.html': buildStoreShellHtml({
-      headline: '190 WPM research sweet spot',
-      subhead: 'Keeps attention locked without cognitive overload - with 4 science-backed presets',
+      headline: 'Fit to Time, Slow-Mo Recap & Live Search',
+      subhead:
+        'Finish by a target time, replay the last 5s with caption peek, or search spoken words',
       bodyHtml:
-        '<div class="popup-frame"><iframe src="/popup/popup.html?mock=dark"></iframe></div>',
+        '<div class="popup-frame"><iframe src="/popup/popup.html?mock=dark&fit=1"></iframe></div>',
       width: 1280,
       height: 800,
     }),
@@ -385,20 +404,20 @@ export function buildStorePages() {
       height: 800,
     }),
     '/stage-channel.html': buildStoreShellHtml({
-      headline: 'Per-channel speed & pause rules',
+      headline: 'Per-channel rules & dead-air skipping',
       subhead:
-        'Set Global pace, customize This Channel, or turn Today Jr! Off for specific creators',
+        'Customize speed & pause behavior per creator, or skip silent gaps without clipping speech',
       bodyHtml:
         '<div class="popup-frame"><iframe src="/popup/popup.html?mock=custom"></iframe></div>',
       width: 1280,
       height: 800,
     }),
-    '/stage-pauses.html': buildStoreShellHtml({
-      headline: 'Skip dead air without clipping speech',
+    '/stage-options.html': buildStoreShellHtml({
+      headline: 'Smart Pacing, Category Rules & Any HTML5 Video',
       subhead:
-        'Lookahead Pre-Braking slows playback smoothly before the next spoken syllable arrives',
+        'Ease on dense technical speech, auto-pause Music at 1.0x, and enable on any captioned site',
       bodyHtml:
-        '<div class="popup-frame"><iframe src="/popup/popup.html?mock=boost"></iframe></div>',
+        '<div class="options-frame"><iframe src="/options/options.html?mock=options"></iframe></div>',
       width: 1280,
       height: 800,
     }),

@@ -68,7 +68,7 @@ Run `npm run store-assets` to regenerate all PNGs from the live build and verify
 | Screenshot 1 [REQUIRED]  | 1280x800   | `store-assets/screenshot-1-player.png`           |
 | Screenshot 2             | 1280x800   | `store-assets/screenshot-2-popup-dark.png`       |
 | Screenshot 3             | 1280x800   | `store-assets/screenshot-3-channel-controls.png` |
-| Screenshot 4             | 1280x800   | `store-assets/screenshot-4-long-pauses.png`      |
+| Screenshot 4             | 1280x800   | `store-assets/screenshot-4-options.png`          |
 | Screenshot 5             | 1280x800   | `store-assets/screenshot-5-popup-light.png`      |
 | Small Promotional Tile   | 440x280    | `store-assets/promo-small-440x280.png`           |
 | Marquee Promotional Tile | 1400x560   | `store-assets/promo-marquee-1400x560.png`        |
