@@ -90,7 +90,22 @@ export function buildStoreShellHtml({ headline, subhead, bodyHtml, width, height
         display: block;
         border: none;
         width: 880px;
-        height: 690px;
+        height: 656px;
+        overflow: hidden;
+      }
+      .presets-closeup-frame {
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
+        background: #0f0f0f;
+        zoom: 1.68;
+      }
+      .presets-closeup-frame iframe {
+        display: block;
+        border: none;
+        width: 356px;
+        height: 344px;
         overflow: hidden;
       }`,
     bodyHtml: `
@@ -384,6 +399,15 @@ export function buildLiveYouTubeStageHtml() {
 
 export function buildStorePages() {
   return {
+    '/stage-presets.html': buildStoreShellHtml({
+      headline: '190 WPM default, backed by comprehension research',
+      subhead:
+        'Start at the 190 WPM sweet spot or pick Relaxed (155), Study (190), Brisk (235), or Rapid (270)',
+      bodyHtml:
+        '<div class="presets-closeup-frame"><iframe src="/popup/popup.html?mock=dark"></iframe></div>',
+      width: 1280,
+      height: 800,
+    }),
     '/stage-player.html': buildPlayerStageHtml(),
     '/stage-live-youtube.html': buildLiveYouTubeStageHtml(),
     '/stage-popup-dark.html': buildStoreShellHtml({
@@ -404,9 +428,9 @@ export function buildStorePages() {
       height: 800,
     }),
     '/stage-channel.html': buildStoreShellHtml({
-      headline: 'Per-channel rules & dead-air skipping',
+      headline: 'Per-channel rules, dead-air skipping & Fit to Time',
       subhead:
-        'Customize speed & pause behavior per creator, or skip silent gaps without clipping speech',
+        'Customize speed per creator, skip silent gaps without clipping speech, or finish by a target time',
       bodyHtml:
         '<div class="popup-frame"><iframe src="/popup/popup.html?mock=custom"></iframe></div>',
       width: 1280,

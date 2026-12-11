@@ -234,6 +234,7 @@ function createMockScripts() {
 }
 
 async function renderPage(page, url, width, height, outPath) {
+  await page.emulateMedia({ colorScheme: url.includes('stage-options') ? 'dark' : 'light' });
   await page.setViewportSize({ width, height });
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForTimeout(350);
@@ -333,8 +334,8 @@ async function main() {
   try {
     const page = await browser.newPage();
     const jobs = [
-      ['/stage-live-youtube.html', 1280, 800, 'screenshot-1-player.png'],
-      ['/stage-popup-dark.html', 1280, 800, 'screenshot-2-popup-dark.png'],
+      ['/stage-presets.html', 1280, 800, 'screenshot-1-presets.png'],
+      ['/stage-live-youtube.html', 1280, 800, 'screenshot-2-player.png'],
       ['/stage-channel.html', 1280, 800, 'screenshot-3-channel-controls.png'],
       ['/stage-options.html', 1280, 800, 'screenshot-4-options.png'],
       ['/stage-popup-light.html', 1280, 800, 'screenshot-5-popup-light.png'],
@@ -348,13 +349,18 @@ async function main() {
       console.log(`Generated ${w}x${h} -> ${outPath}`);
     }
 
-    for (const img of [
-      'screenshot-1-player.png',
-      'screenshot-2-popup-dark.png',
-      'screenshot-5-popup-light.png',
-    ]) {
-      copyFileSync(resolve(STORE_DIR, img), resolve(DOCS_ASSETS_DIR, img));
-    }
+    copyFileSync(
+      resolve(STORE_DIR, 'screenshot-2-player.png'),
+      resolve(DOCS_ASSETS_DIR, 'screenshot-1-player.png'),
+    );
+    copyFileSync(
+      resolve(STORE_DIR, 'screenshot-1-presets.png'),
+      resolve(DOCS_ASSETS_DIR, 'screenshot-2-popup-dark.png'),
+    );
+    copyFileSync(
+      resolve(STORE_DIR, 'screenshot-5-popup-light.png'),
+      resolve(DOCS_ASSETS_DIR, 'screenshot-5-popup-light.png'),
+    );
     copyFileSync(
       resolve(ROOT, 'public/icons/icon-128.png'),
       resolve(DOCS_ASSETS_DIR, 'icon-128.png'),

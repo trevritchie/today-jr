@@ -65,8 +65,8 @@ Run `npm run store-assets` to regenerate all PNGs from the live build and verify
 | Asset                    | Dimensions | File                                             |
 | ------------------------ | ---------- | ------------------------------------------------ |
 | Store Icon               | 128x128    | `public/icons/icon-128.png`                      |
-| Screenshot 1 [REQUIRED]  | 1280x800   | `store-assets/screenshot-1-player.png`           |
-| Screenshot 2             | 1280x800   | `store-assets/screenshot-2-popup-dark.png`       |
+| Screenshot 1 [REQUIRED]  | 1280x800   | `store-assets/screenshot-1-presets.png`          |
+| Screenshot 2             | 1280x800   | `store-assets/screenshot-2-player.png`           |
 | Screenshot 3             | 1280x800   | `store-assets/screenshot-3-channel-controls.png` |
 | Screenshot 4             | 1280x800   | `store-assets/screenshot-4-options.png`          |
 | Screenshot 5             | 1280x800   | `store-assets/screenshot-5-popup-light.png`      |
