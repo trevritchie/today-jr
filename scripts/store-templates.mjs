@@ -328,7 +328,7 @@ export function buildChromeMockScript(initialSettings, telemetry, stats) {
           onChanged: { addListener: () => {}, removeListener: () => {} },
         },
         tabs: {
-          query: async () => [{ id: 1, url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }],
+          query: async () => [{ id: 1, url: 'https://www.youtube.com/watch?v=mfA_MOM94RU' }],
           sendMessage: async () => ({ telemetry, settings: stored }),
         },
         commands: {

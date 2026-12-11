@@ -136,10 +136,10 @@ function createMockScripts() {
   };
 
   const liveTelemetry = {
-    videoId: 'dQw4w9WgXcQ',
-    title: 'Why Display Latency Matters More Than Refresh Rate',
-    channelId: 'UCBJycsmduvYEL83R_U4JriQ',
-    channelName: 'Marques Brownlee',
+    videoId: 'mfA_MOM94RU',
+    title: 'NASA Accidentally Built the Perfect Space Telescope',
+    channelId: '@hankschannel',
+    channelName: 'Hank Green',
     status: 'speaking',
     speakerWpm: 142,
     averageVideoWpm: 145,
@@ -184,8 +184,8 @@ function createMockScripts() {
         silenceBoostSpeed: 2.25,
         channelOverrides: [
           {
-            id: 'UCBJycsmduvYEL83R_U4JriQ',
-            name: 'Marques Brownlee',
+            id: '@hankschannel',
+            name: 'Hank Green',
             targetWpm: 205,
             minSpeed: 0.85,
             maxSpeed: 2.5,
@@ -216,8 +216,8 @@ function createMockScripts() {
         ],
         channelOverrides: [
           {
-            id: 'UCBJycsmduvYEL83R_U4JriQ',
-            name: 'Marques Brownlee',
+            id: '@hankschannel',
+            name: 'Hank Green',
             targetWpm: 205,
             minSpeed: 0.85,
             maxSpeed: 2.5,
