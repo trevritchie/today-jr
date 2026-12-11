@@ -12,7 +12,7 @@ import {
 } from '../shared/site-permissions';
 import { recordLifetimeStatsDelta, resetLifetimeStats } from '../shared/stats-store';
 
-const YT_RED_BADGE = '#FF0033';
+const YT_ACTIVE_BADGE = '#181818';
 const YT_MUTED_BADGE = '#606060';
 const YT_BADGE_TEXT = '#FFFFFF';
 const UNINSTALL_URL = 'https://trevritchie.github.io/today-jr/uninstall.html';
@@ -78,7 +78,7 @@ export function registerServiceWorker(bgExt: ExtApi = getExt()): void {
       } catch {
         // Ignore if unsupported in test environment
       }
-      await bgExt.action.setBadgeBackgroundColor({ color: YT_RED_BADGE });
+      await bgExt.action.setBadgeBackgroundColor({ color: YT_ACTIVE_BADGE });
       await bgExt.action.setBadgeTextColor({ color: YT_BADGE_TEXT });
       await migrateIfNeeded();
       await enqueueScriptSyncOp(() => syncRegisteredGenericScripts());
@@ -260,7 +260,7 @@ export function registerServiceWorker(bgExt: ExtApi = getExt()): void {
         await bgExt.action.setBadgeText({ tabId, text: message.text });
         await bgExt.action.setBadgeBackgroundColor({
           tabId,
-          color: message.active ? YT_RED_BADGE : YT_MUTED_BADGE,
+          color: message.active ? YT_ACTIVE_BADGE : YT_MUTED_BADGE,
         });
         await bgExt.action.setBadgeTextColor({
           tabId,

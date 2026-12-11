@@ -82,14 +82,35 @@ describe('optimal learning WPM helpers', () => {
     ]);
   });
 
-  it('formats toolbar badge cleanly for slow_recap and category_ignored states', () => {
+  it('formats toolbar badge to 1 decimal with 0.1x hysteresis and handles bypass states', () => {
     expect(computeToolbarBadgeState(true, true, 'slow_recap', 0.85)).toEqual({
-      text: '0.85',
+      text: '0.9',
       active: false,
+      displayedRate: 0.9,
     });
     expect(computeToolbarBadgeState(true, true, 'category_ignored', 1.0)).toEqual({
       text: '1.0',
       active: false,
+      displayedRate: 1.0,
+    });
+
+    // Holds 1.2 across 0.05x jitters (1.25x, 1.15x) until a full 0.1x move (1.30x)
+    const first = computeToolbarBadgeState(true, true, 'speaking', 1.2, null);
+    expect(first).toEqual({ text: '1.2', active: true, displayedRate: 1.2 });
+    expect(computeToolbarBadgeState(true, true, 'speaking', 1.25, first.displayedRate)).toEqual({
+      text: '1.2',
+      active: true,
+      displayedRate: 1.2,
+    });
+    expect(computeToolbarBadgeState(true, true, 'speaking', 1.15, first.displayedRate)).toEqual({
+      text: '1.2',
+      active: true,
+      displayedRate: 1.2,
+    });
+    expect(computeToolbarBadgeState(true, true, 'speaking', 1.3, first.displayedRate)).toEqual({
+      text: '1.3',
+      active: true,
+      displayedRate: 1.3,
     });
   });
 });

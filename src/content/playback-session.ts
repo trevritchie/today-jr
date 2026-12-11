@@ -106,6 +106,7 @@ export class PlaybackSession {
   private lastTickWallMs = 0;
   private pausedAtWallMs: number | null = null;
   private lastBadgeKey = '';
+  private lastBadgeRate: number | null = null;
 
   private readonly onPlayBound = (): void => {
     const video = this.boundVideoEl;
@@ -626,6 +627,7 @@ export class PlaybackSession {
     this.hooks.onSyncUi(pillState, this.boundVideoEl, this.activeVideoId);
 
     if (!this.activeVideoId) {
+      this.lastBadgeRate = null;
       this.sendBadgeUpdate('', false);
       return;
     }
@@ -635,7 +637,9 @@ export class PlaybackSession {
       this.settings.enabled,
       this.lastStatus,
       this.lastAppliedRate,
+      this.lastBadgeRate,
     );
+    this.lastBadgeRate = badge.displayedRate;
     this.sendBadgeUpdate(badge.text, badge.active);
   }
 

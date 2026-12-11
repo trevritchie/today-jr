@@ -121,9 +121,10 @@ export function computeToolbarBadgeState(
   enabled: boolean,
   status: ControllerStatus,
   appliedRate: number,
-): { text: string; active: boolean } {
+  previousDisplayedRate: number | null = null,
+): { text: string; active: boolean; displayedRate: number | null } {
   if (!showToolbarBadge || !enabled || status === 'disabled' || status === 'idle') {
-    return { text: '', active: false };
+    return { text: '', active: false, displayedRate: null };
   }
   if (
     status === 'channel_ignored' ||
@@ -131,11 +132,16 @@ export function computeToolbarBadgeState(
     status === 'music_bypass' ||
     status === 'ad_bypass'
   ) {
-    return { text: '1.0', active: false };
+    return { text: '1.0', active: false, displayedRate: 1.0 };
   }
-  const text = appliedRate.toFixed(2).replace(/0$/, '');
+  const shouldUpdate =
+    previousDisplayedRate === null || Math.abs(appliedRate - previousDisplayedRate) >= 0.1 - 1e-6;
+  const displayedRate = shouldUpdate
+    ? Number((Math.round(appliedRate * 10) / 10).toFixed(1))
+    : previousDisplayedRate;
+  const text = displayedRate.toFixed(1);
   if (status === 'slow_recap') {
-    return { text, active: false };
+    return { text, active: false, displayedRate };
   }
   const active =
     status === 'speaking' ||
@@ -143,7 +149,7 @@ export function computeToolbarBadgeState(
     status === 'silence_hold' ||
     status === 'silence_boost' ||
     status === 'pre_brake';
-  return { text, active };
+  return { text, active, displayedRate };
 }
 
 /**
