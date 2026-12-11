@@ -303,8 +303,8 @@ async function main() {
   try {
     const page = await browser.newPage();
     const jobs = [
-      ['/stage-player.html', 1280, 800, 'screenshot-1-player.png'],
-      ['/stage-live-youtube.html', 1280, 800, 'screenshot-2-live-youtube.png'],
+      ['/stage-live-youtube.html', 1280, 800, 'screenshot-1-player.png'],
+      ['/stage-popup-dark.html', 1280, 800, 'screenshot-2-popup-dark.png'],
       ['/stage-channel.html', 1280, 800, 'screenshot-3-channel-controls.png'],
       ['/stage-pauses.html', 1280, 800, 'screenshot-4-long-pauses.png'],
       ['/stage-popup-light.html', 1280, 800, 'screenshot-5-popup-light.png'],
@@ -320,7 +320,7 @@ async function main() {
 
     for (const img of [
       'screenshot-1-player.png',
-      'screenshot-2-live-youtube.png',
+      'screenshot-2-popup-dark.png',
       'screenshot-5-popup-light.png',
     ]) {
       copyFileSync(resolve(STORE_DIR, img), resolve(DOCS_ASSETS_DIR, img));

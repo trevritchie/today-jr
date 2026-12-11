@@ -356,8 +356,8 @@ export function buildLiveYouTubeStageHtml() {
     bodyHtml: `
       <div class="live-header">
         <div>
-          <h1>Live on YouTube with instant player controls</h1>
-          <p>Real-time WPM pacing, presets, speed limits, and time-left readout inside the video bar</p>
+          <h1>Instant controls right inside the YouTube player</h1>
+          <p>Real-time WPM pacing, presets, speed limits, and time-left readout in the video bar</p>
         </div>
       </div>
       <img class="live-shot" src="/live-youtube-preview.jpg" alt="Today Jr! live on YouTube" />`,
