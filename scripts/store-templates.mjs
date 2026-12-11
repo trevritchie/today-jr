@@ -35,23 +35,23 @@ export function buildStoreShellHtml({ headline, subhead, bodyHtml, width, height
       body {
         flex-direction: column;
         align-items: center;
-        justify-content: center;
-        padding: 36px 48px;
-        gap: 24px;
+        justify-content: flex-start;
+        padding: 18px 36px;
+        gap: 12px;
       }
       .title-block {
         text-align: center;
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 4px;
       }
       .title-block h1 {
-        font-size: 30px;
+        font-size: 24px;
         font-weight: 700;
         letter-spacing: -0.02em;
       }
       .title-block p {
-        font-size: 15px;
+        font-size: 14px;
         color: #aaaaaa;
       }
       .stage {
@@ -59,16 +59,14 @@ export function buildStoreShellHtml({ headline, subhead, bodyHtml, width, height
         align-items: flex-start;
         justify-content: center;
         width: 100%;
-        height: 640px;
+        height: 696px;
       }
       .popup-frame {
-        border-radius: 16px;
+        border-radius: 14px;
         overflow: hidden;
         border: 1px solid rgba(255, 255, 255, 0.14);
         box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
         background: #0f0f0f;
-        transform: scale(0.65);
-        transform-origin: top center;
       }
       .popup-frame.light {
         border-color: rgba(0, 0, 0, 0.14);
@@ -78,7 +76,7 @@ export function buildStoreShellHtml({ headline, subhead, bodyHtml, width, height
         display: block;
         border: none;
         width: 356px;
-        height: 980px;
+        height: 690px;
         overflow: hidden;
       }`,
     bodyHtml: `
@@ -319,9 +317,57 @@ export function buildChromeMockScript(initialSettings, telemetry, stats) {
   `;
 }
 
+export function buildLiveYouTubeStageHtml() {
+  return wrapStageDocument({
+    width: 1280,
+    height: 800,
+    extraStyles: `
+      body {
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+      }
+      .live-header {
+        height: 80px;
+        padding: 0 36px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        background: linear-gradient(180deg, #161616 0%, #0f0f0f 100%);
+      }
+      .live-header h1 {
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .live-header p {
+        font-size: 14px;
+        color: #aaaaaa;
+        margin-top: 2px;
+      }
+      .live-shot {
+        display: block;
+        width: 1280px;
+        height: 720px;
+        object-fit: cover;
+        object-position: center;
+      }`,
+    bodyHtml: `
+      <div class="live-header">
+        <div>
+          <h1>Live on YouTube with instant player controls</h1>
+          <p>Real-time WPM pacing, presets, speed limits, and time-left readout inside the video bar</p>
+        </div>
+      </div>
+      <img class="live-shot" src="/live-youtube-preview.jpg" alt="Today Jr! live on YouTube" />`,
+  });
+}
+
 export function buildStorePages() {
   return {
     '/stage-player.html': buildPlayerStageHtml(),
+    '/stage-live-youtube.html': buildLiveYouTubeStageHtml(),
     '/stage-popup-dark.html': buildStoreShellHtml({
       headline: '190 WPM research sweet spot',
       subhead: 'Keeps attention locked without cognitive overload - with 4 science-backed presets',
@@ -339,7 +385,7 @@ export function buildStorePages() {
       height: 800,
     }),
     '/stage-channel.html': buildStoreShellHtml({
-      headline: 'Per-channel controls, Dark Reader style',
+      headline: 'Per-channel speed & pause rules',
       subhead:
         'Set Global pace, customize This Channel, or turn Today Jr! Off for specific creators',
       bodyHtml:

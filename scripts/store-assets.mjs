@@ -250,6 +250,11 @@ async function main() {
       res.end(pillBundle);
       return;
     }
+    if (parsed.pathname === '/live-youtube-preview.jpg') {
+      res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+      res.end(readFileSync(resolve(__dirname, 'live-youtube-preview.jpg')));
+      return;
+    }
     if (parsed.pathname in pages) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(pages[parsed.pathname]);
@@ -299,10 +304,10 @@ async function main() {
     const page = await browser.newPage();
     const jobs = [
       ['/stage-player.html', 1280, 800, 'screenshot-1-player.png'],
-      ['/stage-popup-dark.html', 1280, 800, 'screenshot-2-popup-dark.png'],
-      ['/stage-popup-light.html', 1280, 800, 'screenshot-3-popup-light.png'],
-      ['/stage-channel.html', 1280, 800, 'screenshot-4-channel-controls.png'],
-      ['/stage-pauses.html', 1280, 800, 'screenshot-5-long-pauses.png'],
+      ['/stage-live-youtube.html', 1280, 800, 'screenshot-2-live-youtube.png'],
+      ['/stage-channel.html', 1280, 800, 'screenshot-3-channel-controls.png'],
+      ['/stage-pauses.html', 1280, 800, 'screenshot-4-long-pauses.png'],
+      ['/stage-popup-light.html', 1280, 800, 'screenshot-5-popup-light.png'],
       ['/promo-small.html', 440, 280, 'promo-small-440x280.png'],
       ['/promo-marquee.html', 1400, 560, 'promo-marquee-1400x560.png'],
     ];
@@ -315,8 +320,8 @@ async function main() {
 
     for (const img of [
       'screenshot-1-player.png',
-      'screenshot-2-popup-dark.png',
-      'screenshot-3-popup-light.png',
+      'screenshot-2-live-youtube.png',
+      'screenshot-5-popup-light.png',
     ]) {
       copyFileSync(resolve(STORE_DIR, img), resolve(DOCS_ASSETS_DIR, img));
     }
