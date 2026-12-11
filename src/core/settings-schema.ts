@@ -50,7 +50,7 @@ export const DEFAULT_SETTINGS: TodayJrSettings = {
   schemaVersion: SETTINGS_SCHEMA_VERSION,
   enabled: true,
   targetWpm: OPTIMAL_LEARNING_WPM,
-  minSpeed: 0.75,
+  minSpeed: 0.85,
   maxSpeed: 2.25,
   silenceMode: 'natural',
   silenceBoostSpeed: 2.2,

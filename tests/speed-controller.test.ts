@@ -38,10 +38,10 @@ function makeTimeline(
 }
 
 describe('SpeedController', () => {
-  it('defaults to 190 WPM research pace with 0.75x-2.25x bounds and supports slowing down to 0.10x', () => {
+  it('defaults to 190 WPM research pace with 0.85x-2.25x bounds and supports slowing down to 0.10x', () => {
     expect(DEFAULT_SETTINGS.targetWpm).toBe(OPTIMAL_LEARNING_WPM);
     expect(OPTIMAL_LEARNING_WPM).toBe(190);
-    expect(DEFAULT_SETTINGS.minSpeed).toBe(0.75);
+    expect(DEFAULT_SETTINGS.minSpeed).toBe(0.85);
     expect(DEFAULT_SETTINGS.maxSpeed).toBe(2.25);
     expect(DEFAULT_SETTINGS.showToolbarBadge).toBe(false);
     expect(sanitizeSettings({ showToolbarBadge: true }).showToolbarBadge).toBe(true);
@@ -55,11 +55,11 @@ describe('SpeedController', () => {
     // 190 / 125 = 1.52 -> quantized to 1.50x
     expect(tickResult.appliedRate).toBeCloseTo(1.5, 2);
 
-    // Fast speaker (250 WPM) at default minSpeed = 0.50 -> slows smoothly to 0.75x (190 / 250 = 0.76)
+    // Fast speaker (250 WPM) at default minSpeed = 0.85 -> clamps smoothly at 0.85x
     const fastController = new SpeedController(DEFAULT_SETTINGS);
     fastController.setTimeline(makeTimeline(makeSteadyWords(0, 60, 250)));
     tickResult = fastController.onSeek(2.0);
-    expect(tickResult.appliedRate).toBeCloseTo(0.75, 2);
+    expect(tickResult.appliedRate).toBeCloseTo(0.85, 2);
 
     // Setting minSpeed = 1.00 clamps fast speakers at 1.00x
     fastController.setSettings({ ...DEFAULT_SETTINGS, minSpeed: 1.0 });
@@ -331,7 +331,7 @@ describe('SpeedController', () => {
       return rate;
     };
 
-    // 255 WPM -> wants 0.745x, floor is 0.75x (previously stranded at 0.80x)
+    // 255 WPM -> wants 0.745x, floor is 0.85x
     expect(runUntilSettled(255)).toBeCloseTo(DEFAULT_SETTINGS.minSpeed, 2);
     // 70 WPM -> wants 2.7x, ceiling is 2.25x (previously stranded near 2.1x)
     expect(runUntilSettled(70)).toBeCloseTo(DEFAULT_SETTINGS.maxSpeed, 2);

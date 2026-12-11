@@ -290,14 +290,14 @@
   left: 0;
 }
 
-.mark-075x {
-  left: calc(7px + (100% - 14px) * 0.1667);
-  transform: translateX(-65%);
+.mark-085x {
+  left: calc(7px + (100% - 14px) * 0.1923);
+  transform: translateX(-90%);
 }
 
 .mark-1x {
   left: calc(7px + (100% - 14px) * 0.2308);
-  transform: translateX(-35%);
+  transform: translateX(-10%);
 }
 
 .mark-225x {

@@ -298,7 +298,7 @@ function buildFrostedPopover(
 
   const popSpeedBoundsReadout = document.createElement('span');
   popSpeedBoundsReadout.className = 'tj-pop-limits-readout';
-  popSpeedBoundsReadout.textContent = '0.75× to 2.25×';
+  popSpeedBoundsReadout.textContent = '0.85× to 2.25×';
 
   limitsHeader.append(limitsTitle, popSpeedBoundsReadout);
 
@@ -318,7 +318,7 @@ function buildFrostedPopover(
   popMinSpeedRange.min = String(SPEED_AXIS_MIN);
   popMinSpeedRange.max = String(SPEED_AXIS_MAX);
   popMinSpeedRange.step = '0.05';
-  popMinSpeedRange.value = '0.75';
+  popMinSpeedRange.value = '0.85';
   popMinSpeedRange.setAttribute('aria-label', 'Minimum playback speed');
 
   const popMaxSpeedRange = document.createElement('input');
