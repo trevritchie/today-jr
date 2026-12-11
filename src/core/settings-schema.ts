@@ -55,7 +55,7 @@ export const DEFAULT_SETTINGS: TodayJrSettings = {
   silenceMode: 'natural',
   silenceBoostSpeed: 2.2,
   autoSkipMusic: true,
-  showToolbarBadge: false,
+  showToolbarBadge: true,
   showPlayerTimeLeft: false,
   showGenericFloatingBadge: false,
   fallbackSpeed: 1.0,

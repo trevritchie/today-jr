@@ -43,8 +43,8 @@ describe('SpeedController', () => {
     expect(OPTIMAL_LEARNING_WPM).toBe(190);
     expect(DEFAULT_SETTINGS.minSpeed).toBe(0.85);
     expect(DEFAULT_SETTINGS.maxSpeed).toBe(2.25);
-    expect(DEFAULT_SETTINGS.showToolbarBadge).toBe(false);
-    expect(sanitizeSettings({ showToolbarBadge: true }).showToolbarBadge).toBe(true);
+    expect(DEFAULT_SETTINGS.showToolbarBadge).toBe(true);
+    expect(sanitizeSettings({ showToolbarBadge: false }).showToolbarBadge).toBe(false);
 
     const slowController = new SpeedController(DEFAULT_SETTINGS);
     slowController.setTimeline(makeTimeline(makeSteadyWords(0, 40, 125)));
