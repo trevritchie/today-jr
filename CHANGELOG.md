@@ -32,6 +32,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Unified live tools (`live-tools-view.ts`), DOM helpers (`dom-helpers.ts`), session collaborators (`recap-controller.ts`, `stats-accumulator.ts`, `forecast-cache.ts`, `session-runtime-router.ts`), and shared stylesheets (`theme.css`, `controls.css`).
 - Fixed ALL CAPS density denominators, Unicode transcript search tokens, bounded Fit-to-Time simulation lookahead, surrogate-safe XML entity decoding, `Slow-Mo Recap` music precedence, and popup category polling re-renders.
 - Remediated duplicate checkbox `<label>` associations in `options.html`, improved player pill shadow-DOM `.tj-wpm` WCAG 2.2 AA contrast, and tightened GitHub Pages contrast tokens in `docs/styles.css`.
+- Refined adaptive pacing and defaults across 32 benchmark archetypes: smoothed triangular WPM sampling (`minEdge: 0.50`, `0.45s` intra-run pause cap), scaled rate-aware hysteresis with reversal damping, aligned `0.25s` forecast buckets, bypassed deadband on exact speed limits and non-speech setpoints, guarded `[Music]` cues during silence boost, and set audio-safe `0.85x-2.25x` default speed limits.
+- Polished player-bar & toolbar UX: mounted inline time-left inside YouTube's timestamp pill, compacted the player popover with a live **Speed Limits** dual slider and hover-aware autohide keep-alive, renamed the `190 WPM` preset to **Study**, and enabled a 1-decimal charcoal toolbar icon badge with `0.1x` hysteresis by default.
 
 ## [1.1.0] - 2026-12-06
 
