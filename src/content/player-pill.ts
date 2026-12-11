@@ -10,7 +10,11 @@ import {
 import {
   isForecastControllable,
   isOptimalLearningWpm,
+  resolveDualSpeedBounds,
+  resolveDualThumbZIndices,
   sliderFillPercent,
+  SPEED_AXIS_MAX,
+  SPEED_AXIS_MIN,
 } from '../core/ui-helpers';
 import { setLiveStatusNote } from '../shared/live-tools-view';
 import { buildPlayerPillDom, PillCallbacks, PlayerPillRefs } from './player-pill-dom';
@@ -25,6 +29,8 @@ export interface PillState {
   targetWpm: number;
   appliedRate: number;
   silenceMode: SilenceMode;
+  minSpeed: number;
+  maxSpeed: number;
   forecast: DurationForecast | null;
   showPlayerTimeLeft: boolean;
   recapBackSec: number;
@@ -490,6 +496,18 @@ export class PlayerPill {
     for (const [mode, btn] of refs.modeButtons.entries()) {
       btn.setAttribute('aria-pressed', mode === state.silenceMode ? 'true' : 'false');
     }
+
+    const bounds = resolveDualSpeedBounds('min', state.minSpeed, state.maxSpeed);
+    refs.popMinSpeedRange.value = String(bounds.minSpeed);
+    refs.popMaxSpeedRange.value = String(bounds.maxSpeed);
+    refs.popSpeedBoundsReadout.textContent = `${bounds.minSpeed.toFixed(2)}× to ${bounds.maxSpeed.toFixed(2)}×`;
+    const minPct = sliderFillPercent(bounds.minSpeed, SPEED_AXIS_MIN, SPEED_AXIS_MAX);
+    const maxPct = sliderFillPercent(bounds.maxSpeed, SPEED_AXIS_MIN, SPEED_AXIS_MAX);
+    refs.popDualRangeFill.style.left = `${minPct}%`;
+    refs.popDualRangeFill.style.width = `${Math.max(0, maxPct - minPct)}%`;
+    const { minZ, maxZ } = resolveDualThumbZIndices(bounds.minSpeed, bounds.maxSpeed);
+    refs.popMinSpeedRange.style.zIndex = minZ;
+    refs.popMaxSpeedRange.style.zIndex = maxZ;
   }
 
   /**
@@ -550,6 +568,8 @@ export function buildPillStateFromSettings(
     targetWpm: settings.targetWpm,
     appliedRate,
     silenceMode: settings.silenceMode,
+    minSpeed: settings.minSpeed,
+    maxSpeed: settings.maxSpeed,
     forecast,
     showPlayerTimeLeft: settings.showPlayerTimeLeft,
     recapBackSec: settings.recapBackSec,

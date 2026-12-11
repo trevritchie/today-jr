@@ -4,7 +4,14 @@ import {
   SilenceMode,
   TranscriptSearchResult,
 } from '../core/types';
-import { PACE_PRESETS, sliderFillPercent } from '../core/ui-helpers';
+import {
+  PACE_PRESETS,
+  resolveDualSpeedBounds,
+  resolveDualThumbZIndices,
+  sliderFillPercent,
+  SPEED_AXIS_MAX,
+  SPEED_AXIS_MIN,
+} from '../core/ui-helpers';
 import { buildPillPanelDom, PillPanelHandlers, PillPanelRefs } from './player-pill-panels';
 import { PILL_STYLES } from './player-pill-styles';
 
@@ -13,6 +20,7 @@ export interface PillCallbacks {
   onAdjustWpm: (deltaWpm: number, immediate?: boolean) => void;
   onSetTargetWpm: (targetWpm: number, immediate?: boolean) => void;
   onSelectSilenceMode: (mode: SilenceMode) => void;
+  onSetSpeedBounds?: (minSpeed: number, maxSpeed: number, immediate?: boolean) => void;
   onTriggerSlowRecap?: () => void;
   onApplyFitToTime?: (targetRemainingSec: number) => FitToTimeResult | null;
   onClearFitToTime?: () => void;
@@ -39,6 +47,10 @@ export interface PlayerPillRefs extends PillPanelRefs {
   popResetBtn: HTMLButtonElement;
   popPresetButtons: Map<number, HTMLButtonElement>;
   modeButtons: Map<SilenceMode, HTMLButtonElement>;
+  popSpeedBoundsReadout: HTMLSpanElement;
+  popDualRangeFill: HTMLDivElement;
+  popMinSpeedRange: HTMLInputElement;
+  popMaxSpeedRange: HTMLInputElement;
   recapBtn: HTMLButtonElement;
   powerBarBtn: HTMLButtonElement;
   powerTitleEl: HTMLSpanElement;
@@ -272,7 +284,80 @@ function buildFrostedPopover(
   paceBar.append(stepper, paceActions);
 
   paceSection.append(paceHeader, presetsRow, sliderWrap, paceBar, panelRefs.searchPanelEl);
-  controlsBody.append(deadAirSection, paceSection);
+
+  // 3. Speed Limits section (compact dual-range slider)
+  const limitsSection = document.createElement('div');
+  limitsSection.className = 'tj-pop-section tj-pop-section-divider';
+
+  const limitsHeader = document.createElement('div');
+  limitsHeader.className = 'tj-pop-section-header';
+
+  const limitsTitle = document.createElement('span');
+  limitsTitle.className = 'tj-pop-section-title';
+  limitsTitle.textContent = 'Speed Limits';
+
+  const popSpeedBoundsReadout = document.createElement('span');
+  popSpeedBoundsReadout.className = 'tj-pop-limits-readout';
+  popSpeedBoundsReadout.textContent = '0.75× to 2.25×';
+
+  limitsHeader.append(limitsTitle, popSpeedBoundsReadout);
+
+  const dualRangeWrap = document.createElement('div');
+  dualRangeWrap.className = 'tj-dual-range';
+
+  const dualTrack = document.createElement('div');
+  dualTrack.className = 'tj-dual-track';
+
+  const popDualRangeFill = document.createElement('div');
+  popDualRangeFill.className = 'tj-dual-fill';
+  dualTrack.appendChild(popDualRangeFill);
+
+  const popMinSpeedRange = document.createElement('input');
+  popMinSpeedRange.type = 'range';
+  popMinSpeedRange.className = 'tj-dual-input';
+  popMinSpeedRange.min = String(SPEED_AXIS_MIN);
+  popMinSpeedRange.max = String(SPEED_AXIS_MAX);
+  popMinSpeedRange.step = '0.05';
+  popMinSpeedRange.value = '0.75';
+  popMinSpeedRange.setAttribute('aria-label', 'Minimum playback speed');
+
+  const popMaxSpeedRange = document.createElement('input');
+  popMaxSpeedRange.type = 'range';
+  popMaxSpeedRange.className = 'tj-dual-input';
+  popMaxSpeedRange.min = String(SPEED_AXIS_MIN);
+  popMaxSpeedRange.max = String(SPEED_AXIS_MAX);
+  popMaxSpeedRange.step = '0.05';
+  popMaxSpeedRange.value = '2.25';
+  popMaxSpeedRange.setAttribute('aria-label', 'Maximum playback speed');
+
+  const syncDualThumbs = (changed: 'min' | 'max', immediate: boolean) => {
+    const bounds = resolveDualSpeedBounds(
+      changed,
+      Number(popMinSpeedRange.value),
+      Number(popMaxSpeedRange.value),
+    );
+    popMinSpeedRange.value = String(bounds.minSpeed);
+    popMaxSpeedRange.value = String(bounds.maxSpeed);
+    popSpeedBoundsReadout.textContent = `${bounds.minSpeed.toFixed(2)}× to ${bounds.maxSpeed.toFixed(2)}×`;
+    const minPct = sliderFillPercent(bounds.minSpeed, SPEED_AXIS_MIN, SPEED_AXIS_MAX);
+    const maxPct = sliderFillPercent(bounds.maxSpeed, SPEED_AXIS_MIN, SPEED_AXIS_MAX);
+    popDualRangeFill.style.left = `${minPct}%`;
+    popDualRangeFill.style.width = `${Math.max(0, maxPct - minPct)}%`;
+    const { minZ, maxZ } = resolveDualThumbZIndices(bounds.minSpeed, bounds.maxSpeed);
+    popMinSpeedRange.style.zIndex = minZ;
+    popMaxSpeedRange.style.zIndex = maxZ;
+    callbacks.onSetSpeedBounds?.(bounds.minSpeed, bounds.maxSpeed, immediate);
+  };
+
+  popMinSpeedRange.addEventListener('input', () => syncDualThumbs('min', false));
+  popMinSpeedRange.addEventListener('change', () => syncDualThumbs('min', true));
+  popMaxSpeedRange.addEventListener('input', () => syncDualThumbs('max', false));
+  popMaxSpeedRange.addEventListener('change', () => syncDualThumbs('max', true));
+
+  dualRangeWrap.append(dualTrack, popMinSpeedRange, popMaxSpeedRange);
+  limitsSection.append(limitsHeader, dualRangeWrap);
+
+  controlsBody.append(deadAirSection, paceSection, limitsSection);
 
   // 3. Bottom Power Bar - closest to the player badge & cursor
   const powerFooter = document.createElement('div');
@@ -327,6 +412,10 @@ function buildFrostedPopover(
     popResetBtn,
     popPresetButtons,
     modeButtons,
+    popSpeedBoundsReadout,
+    popDualRangeFill,
+    popMinSpeedRange,
+    popMaxSpeedRange,
     recapBtn,
     powerBarBtn,
     powerTitleEl,

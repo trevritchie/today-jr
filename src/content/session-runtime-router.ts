@@ -41,6 +41,7 @@ export interface PlaybackSessionActionTarget {
   adjustTargetWpm: (deltaWpm: number, immediate?: boolean) => Promise<void>;
   setTargetWpmDirect: (targetWpm: number, immediate?: boolean) => Promise<void>;
   setSilenceMode: (mode: SilenceMode) => Promise<void>;
+  setSpeedBounds: (minSpeed: number, maxSpeed: number, immediate?: boolean) => Promise<void>;
   triggerSlowRecap: () => boolean;
 }
 
@@ -79,6 +80,9 @@ export function createSessionPillCallbacks(session: PlaybackSessionActionTarget)
     },
     onSelectSilenceMode: (mode) => {
       void session.setSilenceMode(mode);
+    },
+    onSetSpeedBounds: (minSpeed, maxSpeed, immediate = false) => {
+      void session.setSpeedBounds(minSpeed, maxSpeed, immediate);
     },
     onTriggerSlowRecap: () => {
       session.triggerSlowRecap();

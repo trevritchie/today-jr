@@ -138,6 +138,7 @@ describe('cross-world-bridge and session-runtime-router', () => {
         adjustTargetWpm: async () => {},
         setTargetWpmDirect: async () => {},
         setSilenceMode: async () => {},
+        setSpeedBounds: async () => {},
         triggerSlowRecap: () => false,
       },
       isSubframe: true,

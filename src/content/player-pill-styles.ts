@@ -17,9 +17,16 @@ export const PILL_STYLES = `
     position: relative;
     margin-right: 8px;
     font-family: "Roboto", "YouTube Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    line-height: 1.25;
     user-select: none;
     z-index: 200;
     -webkit-font-smoothing: antialiased;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
   }
 
   :host([data-floating='true']) {
@@ -178,7 +185,7 @@ export const PILL_STYLES = `
     max-width: calc(100vw - 24px);
     max-height: calc(100vh - 68px);
     overflow-y: auto;
-    padding: 10px;
+    padding: 8px 10px;
     border-radius: 12px;
     background: rgba(24, 24, 24, 0.93);
     backdrop-filter: blur(20px) saturate(140%);
@@ -187,9 +194,10 @@ export const PILL_STYLES = `
     box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
     color: #f1f1f1;
     font-size: 12px;
+    line-height: 1.25;
     display: none;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     transform-origin: bottom right;
     font-variant-numeric: tabular-nums;
   }
@@ -226,9 +234,10 @@ export const PILL_STYLES = `
     align-items: center;
     justify-content: space-between;
     gap: 6px 8px;
-    padding-bottom: 7px;
+    padding-bottom: 5px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     font-size: 11px;
+    line-height: 1.25;
     color: var(--tj-text-secondary);
   }
 
@@ -476,7 +485,7 @@ export const PILL_STYLES = `
   .tj-controls-body {
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 6px;
     transition: opacity 140ms ease;
   }
 
@@ -487,12 +496,12 @@ export const PILL_STYLES = `
   .tj-pop-section {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
   }
 
   .tj-pop-section-divider {
     border-top: 1px solid rgba(255, 255, 255, 0.08);
-    padding-top: 9px;
+    padding-top: 6px;
   }
 
   .tj-pop-section-header {
@@ -500,7 +509,7 @@ export const PILL_STYLES = `
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-height: 18px;
+    min-height: 15px;
   }
 
   .tj-pop-section-title {
@@ -768,10 +777,98 @@ export const PILL_STYLES = `
     text-align: center;
   }
 
+  .tj-pop-limits-readout {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--tj-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tj-dual-range {
+    position: relative;
+    height: 24px;
+    display: flex;
+    align-items: center;
+  }
+
+  .tj-dual-track {
+    position: relative;
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: #3f3f3f;
+  }
+
+  .tj-dual-fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 999px;
+    background: var(--tj-accent);
+  }
+
+  .tj-dual-input {
+    -webkit-appearance: none;
+    appearance: none;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 24px;
+    margin: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .tj-dual-input::-webkit-slider-runnable-track {
+    height: 4px;
+    background: transparent;
+  }
+
+  .tj-dual-input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    pointer-events: auto;
+    width: 13px;
+    height: 13px;
+    margin-top: -4.5px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 2px solid var(--tj-accent);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+    cursor: grab;
+  }
+
+  .tj-dual-input::-moz-range-track {
+    height: 4px;
+    background: transparent;
+    border: none;
+  }
+
+  .tj-dual-input::-moz-range-thumb {
+    box-sizing: border-box;
+    pointer-events: auto;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 2px solid var(--tj-accent);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+    cursor: grab;
+  }
+
+  .tj-dual-input:focus-visible {
+    outline: none;
+  }
+
+  .tj-dual-input:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px rgba(255, 0, 51, 0.28), 0 1px 4px rgba(0, 0, 0, 0.5);
+  }
+
   /* Bottom Power Bar - Closest to Cursor Above Badge */
   .tj-power-footer {
     border-top: 1px solid rgba(255, 255, 255, 0.08);
-    padding-top: 7px;
+    padding-top: 5px;
   }
 
   .tj-power-bar {
@@ -779,12 +876,13 @@ export const PILL_STYLES = `
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 4px 5px;
+    padding: 3px 4px;
     border-radius: 8px;
     border: none;
     background: transparent;
     color: #f1f1f1;
     font-family: inherit;
+    line-height: 1.25;
     cursor: pointer;
     transition: background-color 120ms ease;
   }

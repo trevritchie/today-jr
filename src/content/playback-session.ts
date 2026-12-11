@@ -763,6 +763,25 @@ export class PlaybackSession {
     this.syncUiAndBadge();
   }
 
+  public async setSpeedBounds(
+    minSpeed: number,
+    maxSpeed: number,
+    immediate = false,
+  ): Promise<void> {
+    if (this.orphaned) return;
+    this.persistSettings(
+      updateScopedPaceSettings(
+        this.settings,
+        this.hooks.getScopeId(),
+        { minSpeed, maxSpeed },
+        this.hooks.getCategory?.(),
+      ),
+      immediate,
+    );
+    this.runSingleTick(true);
+    this.syncUiAndBadge();
+  }
+
   public triggerSlowRecap(): boolean {
     const video = this.boundVideoEl;
     const bypass = this.hooks.getBypassState?.() ?? null;
